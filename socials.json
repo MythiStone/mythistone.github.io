@@ -2546,5 +2546,16 @@
         "persona": "pug_veteran",
         "judge_score": 28.0,
         "timestamp": 1795829076548
+    },
+    "data/social/spec_overview_268_2026-11.png": {
+        "title": "Brewmaster Monk Mythic+ Overview",
+        "post_type": "spec_overview",
+        "link": "https://mythistone.com/classes/Tank/Brewmaster_Monk",
+        "social": "Notes before pull: Brewmaster Monk is the least-played tank spec. So the one you brought is either brave or nobody else would take him. Either way he's yours now. Pull when I say. #WoW #MythicPlus https://mythistone.com/classes/Tank/Brewmaster_Monk",
+        "blog": "Brewmaster Monk has 504.9 K Mythic+ runs tracked this season. The Master of Harmony hero tree leads at 90% of builds, with Shado-Pan (10%) trailing.\n\nGroups time keys with the spec 88% of the time and three-chest 8% of them. The stat priority skews toward Crit > Mastery > Versatility > Haste. The best key so far: +24 Den of Nalorakk in 27:18.103.",
+        "post": "Notes before pull: Brewmaster Monk is the least-played tank spec. So the one you brought is either brave or nobody else would take him. Either way he's yours now. Pull when I say. #WoW #MythicPlus https://mythistone.com/classes/Tank/Brewmaster_Monk",
+        "persona": "deadpan_raid_leader",
+        "judge_score": 34.0,
+        "timestamp": 1795909185208
     }
 }
