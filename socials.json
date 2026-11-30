@@ -2557,5 +2557,16 @@
         "persona": "deadpan_raid_leader",
         "judge_score": 34.0,
         "timestamp": 1795909185208
+    },
+    "data/social/spec_overview_62_2026-11.png": {
+        "title": "Arcane Mage Mythic+ Overview",
+        "post_type": "spec_overview",
+        "link": "https://mythistone.com/classes/Dps/Arcane_Mage",
+        "social": "The Kirin Tor's finest flood the keys but the scrolls rank them B tier. Somewhere Khadgar is sighing over a spreadsheet. #WoW #MythicPlus https://mythistone.com/classes/Dps/Arcane_Mage",
+        "blog": "3.2 M Arcane Mage keys are in the books this season. The Sunfury hero tree leads at 100% of builds, with Spellslinger (0%) trailing.\n\nGroups time keys with the spec 89% of the time and three-chest 8% of them. Most builds prioritise Haste > Mastery > Crit > Versatility. Its top run this season is +24 Den of Nalorakk in 29:54.531.",
+        "post": "The Kirin Tor's finest flood the keys but the scrolls rank them B tier. Somewhere Khadgar is sighing over a spreadsheet. #WoW #MythicPlus https://mythistone.com/classes/Dps/Arcane_Mage",
+        "persona": "lore_nerd",
+        "judge_score": 33.0,
+        "timestamp": 1795997083169
     }
 }
