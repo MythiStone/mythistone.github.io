@@ -2568,5 +2568,16 @@
         "persona": "lore_nerd",
         "judge_score": 33.0,
         "timestamp": 1795997083169
+    },
+    "data/social/dungeon_tierlist_2026-12.png": {
+        "title": "Dungeon Tier List",
+        "post_type": "dungeon_tierlist",
+        "link": "https://mythistone.com/pages/dashboard",
+        "social": "Somebody timed Den of Nalorakk at a +25. The best Altar of Fangs run on record is a +24. Your pug still fell apart over a route argument on the first pull. #WoW #MythicPlus https://mythistone.com/pages/dashboard",
+        "blog": "Den of Nalorakk leads the dungeon tier list this season and Altar of Fangs anchors the bottom, across 8.3 M tracked runs.\n\nThe Blinding Vale follows near the top, and Voidscar Arena is not far off the bottom. Tiers reflect how cleanly groups are timing each dungeon at higher keys.",
+        "post": "Somebody timed Den of Nalorakk at a +25. The best Altar of Fangs run on record is a +24. Your pug still fell apart over a route argument on the first pull. #WoW #MythicPlus https://mythistone.com/pages/dashboard",
+        "persona": "pug_veteran",
+        "judge_score": 36.0,
+        "timestamp": 1796113875714
     }
 }
