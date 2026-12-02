@@ -2579,5 +2579,16 @@
         "persona": "pug_veteran",
         "judge_score": 36.0,
         "timestamp": 1796113875714
+    },
+    "data/social/dungeon_popularity_across_keylevels_2026-12.png": {
+        "title": "Dungeon Popularity Across Key Levels",
+        "post_type": "dungeon_popularity_by_level",
+        "link": "https://mythistone.com/pages/dashboard",
+        "social": "Murder Row everywhere. Every lobby, every key, wall to wall Murder Row. And The Blinding Vale? Out there waving at the group finder. Nobody waves back. #WoW #MythicPlus https://mythistone.com/pages/dashboard",
+        "blog": "Murder Row draws the most runs across 24 key levels; The Blinding Vale draws the fewest.\n\nDungeon popularity tracks route length, difficulty and how punishing the bosses get at high keys.",
+        "post": "Murder Row everywhere. Every lobby, every key, wall to wall Murder Row. And The Blinding Vale? Out there waving at the group finder. Nobody waves back. #WoW #MythicPlus https://mythistone.com/pages/dashboard",
+        "persona": "hype_caster",
+        "judge_score": 36.0,
+        "timestamp": 1796223969220
     }
 }
