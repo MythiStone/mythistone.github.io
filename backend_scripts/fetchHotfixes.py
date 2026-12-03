@@ -50,10 +50,11 @@ Source structure (worldofwarcraft.blizzard.com hotfix living-document):
   notes).
 
 Fails loudly (per repo policy): every HTTP call raises on error, discovery raises
-if no hotfix article is found, and parsing raises if the "Dungeons and Raids"
-section is never located (a markup change surfaces as a failed run, not silently
-empty pages). A dungeon or spec legitimately having no hotfixes is a normal empty
-list, and an article with no "Classes" section (a pure-dungeon hotfix) is allowed.
+if no hotfix article is found, and parsing raises if no dated category section
+is located at all (a markup change surfaces as a failed run, not silently empty
+pages). A dungeon or spec legitimately having no hotfixes is a normal empty list,
+and any single category may be absent (a fresh post-patch article often has no
+"Dungeons and Raids" section yet).
 """
 
 import json
@@ -484,9 +485,9 @@ def parse_hotfixes(html, name_to_id, spec_maps, item_name_index):
     ``item_name_index`` (``load_item_name_index``) and keying by item id; a bullet
     that names no known equippable item is dropped.
 
-    Raises if the "Dungeons and Raids" category is never found (markup change). A
-    missing "Classes" or "Items" section is allowed (a pure-dungeon hotfix) and
-    yields no spec / item entries."""
+    Raises if no dated category section is found at all (markup change). Any single
+    category may be missing (a fresh post-patch article often has no "Dungeons and
+    Raids" yet) and yields no entries for it."""
     soup = BeautifulSoup(html, "html.parser")
     detail = soup.find("div", class_="detail")
     if detail is None:
@@ -497,7 +498,7 @@ def parse_hotfixes(html, name_to_id, spec_maps, item_name_index):
     by_spec = {}
     by_item = {}
     current_date = None
-    saw_dungeons_category = False
+    saw_category = False
 
     for child in detail.children:
         if getattr(child, "name", None) is None:
@@ -525,9 +526,9 @@ def parse_hotfixes(html, name_to_id, spec_maps, item_name_index):
         if ul is None or current_date is None:
             continue
         date_ms, date_text = current_date
+        saw_category = True
 
         if heading.startswith(DUNGEONS_CATEGORY_PREFIX):
-            saw_dungeons_category = True
             for li in ul.find_all("li", recursive=False):
                 strong_name = li.find("strong")
                 if strong_name is None:
@@ -566,9 +567,11 @@ def parse_hotfixes(html, name_to_id, spec_maps, item_name_index):
                 for item_id in match_note_to_item_ids(note, item_name_index):
                     _add_note(by_item, item_id, date_ms, date_text, note)
 
-    if not saw_dungeons_category:
+    # A fresh post-patch article may lack any given category, so only a page with
+    # no dated category header at all counts as a markup change.
+    if not saw_category:
         raise RuntimeError(
-            "No 'Dungeons and Raids' section found in the hotfix article; "
+            "No dated category section found in the hotfix article; "
             "the page structure may have changed."
         )
 
