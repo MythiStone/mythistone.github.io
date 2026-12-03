@@ -30892,7 +30892,7 @@
     "dropLevelCurve": {
       "curveId": 6243,
       "offset": 3,
-      "priority": 0,
+      "priority": 300,
       "squishEra": 0
     },
     "requiredLevelCurve": {

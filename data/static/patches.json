@@ -213,5 +213,10 @@
     "version": "12.1.5",
     "first_build": "12.1.5.70340",
     "first_seen_ts": 1791878102000
+  },
+  {
+    "version": "12.1.7",
+    "first_build": "12.1.7.71138",
+    "first_seen_ts": 1796091602000
   }
 ]

@@ -61,16 +61,6 @@
     "aoe": false,
     "schools": []
   },
-  "87023": {
-    "name": "Cauterize",
-    "icon": "spell_fire_rune",
-    "description": "Fatal damage instead brings you to 35% health and then burns you for 28% of your maximum health over 6 sec. While burning, movement slowing effects are suppressed and your movement speed is increased by 150%. This effect cannot occur more than once every 6 min.",
-    "damage": null,
-    "periodic_damage": null,
-    "tick_damage": null,
-    "aoe": false,
-    "schools": []
-  },
   "110960": {
     "name": "Greater Invisibility",
     "icon": "ability_mage_greaterinvisibility",
@@ -100,6 +90,18 @@
     "tick_damage": null,
     "aoe": false,
     "schools": []
+  },
+  "210380": {
+    "name": "Blessing of Dawn",
+    "icon": "ability_deathwing_bloodcorruption_earth",
+    "description": null,
+    "damage": null,
+    "periodic_damage": null,
+    "tick_damage": null,
+    "aoe": false,
+    "schools": [
+      "Holy"
+    ]
   },
   "262046": {
     "name": "Melee",
@@ -1180,19 +1182,6 @@
       "Fire"
     ]
   },
-  "372796": {
-    "name": "Blazing Rush",
-    "icon": "spell_deathknight_butcher2",
-    "description": "Rushes to an enemy target in a whirl of steel, inflicting 387,929 Fire damage to all enemies in the path of this ability. Enemies damaged by this ability bleed for 38,793 Physical damage every 1 sec for 10 sec.",
-    "damage": 387929,
-    "periodic_damage": 387929,
-    "tick_damage": null,
-    "aoe": false,
-    "schools": [
-      "Physical",
-      "Fire"
-    ]
-  },
   "372808": {
     "name": "Frigid Shard",
     "icon": "spell_frost_iceshard",
@@ -1254,16 +1243,6 @@
     ]
   },
   "372858": {
-    "name": "Searing Blows",
-    "icon": "ability_shaman_lavalash",
-    "description": "Kokia strikes her target 4 times over 3 sec, inflicting 150% weapon damage and applying Searing Wounds with each strike.",
-    "damage": null,
-    "periodic_damage": null,
-    "tick_damage": null,
-    "aoe": false,
-    "schools": []
-  },
-  "372859": {
     "name": "Searing Blows",
     "icon": "ability_shaman_lavalash",
     "description": "Kokia strikes her target 4 times over 3 sec, inflicting 150% weapon damage and applying Searing Wounds with each strike.",
@@ -1970,18 +1949,6 @@
       "Nature"
     ]
   },
-  "392641": {
-    "name": "Rolling Thunder",
-    "icon": "spell_nature_lightningoverload",
-    "description": "Thunderhead electrocutes players, inflicting 31,519 Nature damage every 1 sec for 45 sec. This effect stacks. Upon removal of this affliction, Electrical Discharge surges into players.",
-    "damage": null,
-    "periodic_damage": 1449886,
-    "tick_damage": null,
-    "aoe": false,
-    "schools": [
-      "Nature"
-    ]
-  },
   "395029": {
     "name": "Storm Infusion",
     "icon": "spell_shaman_crashlightning",
@@ -2041,16 +2008,6 @@
     "schools": [
       "Frost"
     ]
-  },
-  "413984": {
-    "name": "Shifting Sands",
-    "icon": "ability_evoker_masterytimewalker",
-    "description": "Casting an empower spell grants Shifting Sands to 1 ally, preferring damage dealers, increasing their Versatility by 0.0% for 10 sec. The durations of Shifting Sands, Breath of Eons, and your other helpful auras are increased by 0.0%.",
-    "damage": null,
-    "periodic_damage": null,
-    "tick_damage": null,
-    "aoe": false,
-    "schools": []
   },
   "453286": {
     "name": "Set Fire to the Pain",
@@ -2668,6 +2625,18 @@
       "Arcane"
     ]
   },
+  "1216955": {
+    "name": "Eye Beam",
+    "icon": "ability_demonhunter_eyebeam",
+    "description": "Inflicts 10,857 Chaos damage to enemies in front of the caster.",
+    "damage": 10857,
+    "periodic_damage": null,
+    "tick_damage": null,
+    "aoe": true,
+    "schools": [
+      "Shadow"
+    ]
+  },
   "1216970": {
     "name": "Back to Work!",
     "icon": "warrior_disruptingshout",
@@ -2902,16 +2871,6 @@
     "name": "Enchanted Party Mask",
     "icon": "inv_helm_mask_fittedalpha_b_01_nightborne_01",
     "description": "Incognito.",
-    "damage": null,
-    "periodic_damage": null,
-    "tick_damage": null,
-    "aoe": false,
-    "schools": []
-  },
-  "1219523": {
-    "name": "Ritual of Summoning",
-    "icon": "inv_doomguardpet_orange",
-    "description": "Summons a powerful demon.",
     "damage": null,
     "periodic_damage": null,
     "tick_damage": null,
@@ -4244,18 +4203,6 @@
       "Nature"
     ]
   },
-  "1238588": {
-    "name": "Spiny Shield",
-    "icon": "inv_beetleprimal_purple",
-    "description": "The caster's prickly exoskeleton absorbs 500,089 damage and inflicts 4,849 Nature damage back on attackers.",
-    "damage": 4849,
-    "periodic_damage": null,
-    "tick_damage": null,
-    "aoe": false,
-    "schools": [
-      "Nature"
-    ]
-  },
   "1238638": {
     "name": "Bullet Seeds",
     "icon": "spell_shaman_convection",
@@ -5255,16 +5202,6 @@
     "schools": [
       "Nature"
     ]
-  },
-  "1249737": {
-    "name": "Feast of Misery",
-    "icon": "spell_shadow_lifedrain02_purple",
-    "description": null,
-    "damage": null,
-    "periodic_damage": null,
-    "tick_damage": null,
-    "aoe": false,
-    "schools": []
   },
   "1250021": {
     "name": "Shell Guard",
@@ -7370,16 +7307,6 @@
     "aoe": false,
     "schools": []
   },
-  "1297422": {
-    "name": "Deadly Venom",
-    "icon": "ability_creature_poison_06",
-    "description": "Taking damage in Ula'tek's venom. It sticks to your skin in a thin film.",
-    "damage": null,
-    "periodic_damage": null,
-    "tick_damage": null,
-    "aoe": false,
-    "schools": []
-  },
   "1297667": {
     "name": "Burning Fel",
     "icon": "spell_fire_felfire",
@@ -7619,7 +7546,7 @@
   "1297970": {
     "name": "Blood Drain",
     "icon": "ability_warrior_bloodfrenzy",
-    "description": null,
+    "description": "Drains blood from any bleeding enemies, inflicting 17 Physical damage and healing King A'akul for the same amount.",
     "damage": null,
     "periodic_damage": null,
     "tick_damage": null,
@@ -7837,18 +7764,6 @@
     ]
   },
   "1299053": {
-    "name": "Death Rattle",
-    "icon": "inv_sonic_debuff",
-    "description": "The Writhing Coil unleashes a relentless rattle, inflicting 9,698 Physical damage every 1 sec. This effect stacks, and increases its applications every 1 sec until the Writhing Coil is pulled apart.",
-    "damage": null,
-    "periodic_damage": 581894,
-    "tick_damage": null,
-    "aoe": true,
-    "schools": [
-      "Physical"
-    ]
-  },
-  "1299080": {
     "name": "Death Rattle",
     "icon": "inv_sonic_debuff",
     "description": "The Writhing Coil unleashes a relentless rattle, inflicting 9,698 Physical damage every 1 sec. This effect stacks, and increases its applications every 1 sec until the Writhing Coil is pulled apart.",
@@ -9644,19 +9559,6 @@
       "Nature"
     ]
   },
-  "1308546": {
-    "name": "Venomous Slash",
-    "icon": "ability_rogue_disembowel",
-    "description": "The creature strikes its current target, inflicting 581,894 Physical damage and an additional 58,189 Nature damage every 1 sec for 10 sec. Venom Shrapnel rains outward from the strike.",
-    "damage": 581894,
-    "periodic_damage": 581894,
-    "tick_damage": null,
-    "aoe": false,
-    "schools": [
-      "Physical",
-      "Nature"
-    ]
-  },
   "1308864": {
     "name": "Infest",
     "icon": "ability_hunter_snaketrap",
@@ -10249,18 +10151,6 @@
     "tick_damage": null,
     "aoe": false,
     "schools": []
-  },
-  "1311981": {
-    "name": "Latent Hex",
-    "icon": "inv_shoulder_armor_hextroll_d_01",
-    "description": null,
-    "damage": null,
-    "periodic_damage": 157596,
-    "tick_damage": null,
-    "aoe": false,
-    "schools": [
-      "Shadow"
-    ]
   },
   "1311987": {
     "name": "Serpentine Gust",
