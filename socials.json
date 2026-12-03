@@ -2590,5 +2590,16 @@
         "persona": "hype_caster",
         "judge_score": 36.0,
         "timestamp": 1796223969220
+    },
+    "data/social/comp_overview_18_2026-12.png": {
+        "title": "Global Top Comps",
+        "post_type": "comp_overview",
+        "link": "https://mythistone.com/pages/comps",
+        "social": "Finders open, everybody ghosts. The comp in the finder is not the comp in the best keys. Tank begs for Arcane Mage, best group still runs Subtlety Rogue. #WoW #MythicPlus https://mythistone.com/pages/comps",
+        "blog": "Blood Death Knight, Holy Paladin, Arcane Mage, Arms Warrior, Elemental Shaman is the most-run Mythic+ composition across 8.4 M tracked runs.\n\nThe runner-up is Guardian Druid, Holy Paladin, Arms Warrior, Subtlety Rogue, Elemental Shaman.",
+        "post": "Finders open, everybody ghosts. The comp in the finder is not the comp in the best keys. Tank begs for Arcane Mage, best group still runs Subtlety Rogue. #WoW #MythicPlus https://mythistone.com/pages/comps",
+        "persona": "pug_veteran",
+        "judge_score": 35.0,
+        "timestamp": 1796326532544
     }
 }
