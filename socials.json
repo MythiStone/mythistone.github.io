@@ -2601,5 +2601,16 @@
         "persona": "pug_veteran",
         "judge_score": 35.0,
         "timestamp": 1796326532544
+    },
+    "data/social/weekly_mover_spec_63_2026-12-05.png": {
+        "title": "Weekly Mover: Fire Mage",
+        "post_type": "weekly_mover",
+        "link": "https://mythistone.com/classes/Dps/Fire_Mage",
+        "social": "Fire Mage finally escaped the F tier purgatory, now lounging in D like it's a vacation spot. The meta's still a circus, but at least the mage got a promotion. #WoW #MythicPlus https://mythistone.com/classes/Dps/Fire_Mage",
+        "blog": "Nothing moved more over the last seven days than Fire Mage: tier from F to D.\n\nMost of the ladder barely shifts week to week this deep into a season, so a jump like this stands out.",
+        "post": "Fire Mage finally escaped the F tier purgatory, now lounging in D like it's a vacation spot. The meta's still a circus, but at least the mage got a promotion. #WoW #MythicPlus https://mythistone.com/classes/Dps/Fire_Mage",
+        "persona": "snarky_analyst",
+        "judge_score": 36.0,
+        "timestamp": 1796456295216
     }
 }
