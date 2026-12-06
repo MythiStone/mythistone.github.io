@@ -2612,5 +2612,16 @@
         "persona": "snarky_analyst",
         "judge_score": 36.0,
         "timestamp": 1796456295216
+    },
+    "data/social/spec_popularity_tierlist_2026-12.png": {
+        "title": "Spec Popularity Tier List",
+        "post_type": "spec_popularity_tierlist",
+        "link": "https://mythistone.com/",
+        "social": "Ravenholdt sent its regards as Subtlety Rogue shadowstepped to the top of the tier list, landing as the 8th most-played DPS spec out of 27. Quiet knife, loud results. #WoW #MythicPlus https://mythistone.com/",
+        "blog": "Subtlety Rogue leads this season's spec tier list while Destruction Warlock anchors the bottom, based on 8.4 M tracked runs.\n\nThe ranking rewards timed keys and weighs higher key levels more heavily.",
+        "post": "Ravenholdt sent its regards as Subtlety Rogue shadowstepped to the top of the tier list, landing as the 8th most-played DPS spec out of 27. Quiet knife, loud results. #WoW #MythicPlus https://mythistone.com/",
+        "persona": "lore_nerd",
+        "judge_score": 35.0,
+        "timestamp": 1796515422957
     }
 }
