@@ -2634,5 +2634,16 @@
         "persona": "deadpan_raid_leader",
         "judge_score": 35.0,
         "timestamp": 1796602371839
+    },
+    "data/social/spec_overview_66_2026-12.png": {
+        "title": "Protection Paladin Mythic+ Overview",
+        "post_type": "spec_overview",
+        "link": "https://mythistone.com/classes/Tank/Protection_Paladin",
+        "social": "Protection Paladin is the 2nd most-played tank spec out of 6! The group finder is a wall of bubble tanks. Popularity contest? Absolutely won. #WoW #MythicPlus https://mythistone.com/classes/Tank/Protection_Paladin",
+        "blog": "This season MythiStone has logged 2.1 M Protection Paladin runs. The Lightsmith hero tree leads at 95% of builds, with Templar (5%) trailing.\n\n89% of tracked runs beat the timer, and 9% earn all three chests. Most builds prioritise Crit > Haste > Mastery > Versatility. Its top run this season is +24 Den of Nalorakk in 31:15.388.",
+        "post": "Protection Paladin is the 2nd most-played tank spec out of 6! The group finder is a wall of bubble tanks. Popularity contest? Absolutely won. #WoW #MythicPlus https://mythistone.com/classes/Tank/Protection_Paladin",
+        "persona": "hype_caster",
+        "judge_score": 35.0,
+        "timestamp": 1796710150042
     }
 }
