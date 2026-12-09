@@ -2645,5 +2645,16 @@
         "persona": "hype_caster",
         "judge_score": 35.0,
         "timestamp": 1796710150042
+    },
+    "data/social/dungeon_overview_584_2026-12.png": {
+        "title": "The Blinding Vale Dungeon Overview",
+        "post_type": "dungeon_overview",
+        "link": "https://mythistone.com/dungeons/the-blinding-vale",
+        "social": "The Blinding Vale is the least-run dungeon this season. Exhibit A: even the group finder has stopped looking. #WoW #MythicPlus https://mythistone.com/dungeons/the-blinding-vale",
+        "blog": "This overview of The Blinding Vale draws on 2.6 M tracked Mythic+ runs.\n\nThe most common group through it is Blood Death Knight, Holy Paladin, Arcane Mage, Arms Warrior, Elemental Shaman. Most players follow the keystone.guru/qZWRyuy route.",
+        "post": "The Blinding Vale is the least-run dungeon this season. Exhibit A: even the group finder has stopped looking. #WoW #MythicPlus https://mythistone.com/dungeons/the-blinding-vale",
+        "persona": "snarky_analyst",
+        "judge_score": 33.0,
+        "timestamp": 1796787538365
     }
 }
