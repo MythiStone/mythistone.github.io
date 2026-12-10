@@ -2656,5 +2656,16 @@
         "persona": "snarky_analyst",
         "judge_score": 33.0,
         "timestamp": 1796787538365
+    },
+    "data/social/spec_overview_255_2026-12.png": {
+        "title": "Survival Hunter Mythic+ Overview",
+        "post_type": "spec_overview",
+        "link": "https://mythistone.com/classes/Dps/Survival_Hunter",
+        "social": "Notes for the log: Survival Hunter 25th of 27 DPS specs. You three know what you did. Pull. #WoW #MythicPlus https://mythistone.com/classes/Dps/Survival_Hunter",
+        "blog": "This season MythiStone has logged 191.3 K Survival Hunter runs. The Sentinel hero tree leads at 81% of builds, with Pack Leader (19%) trailing.\n\nGroups time keys with the spec 89% of the time and three-chest 8% of them. Most builds prioritise Mastery > Crit > Haste > Versatility. The best key so far: +23 Murder Row in 28:05.206.",
+        "post": "Notes for the log: Survival Hunter 25th of 27 DPS specs. You three know what you did. Pull. #WoW #MythicPlus https://mythistone.com/classes/Dps/Survival_Hunter",
+        "persona": "deadpan_raid_leader",
+        "judge_score": 34.0,
+        "timestamp": 1796888298696
     }
 }
