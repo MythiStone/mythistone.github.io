@@ -2667,5 +2667,16 @@
         "persona": "deadpan_raid_leader",
         "judge_score": 34.0,
         "timestamp": 1796888298696
+    },
+    "data/social/weekly_mover_dungeon_250_2026-12-11.png": {
+        "title": "Weekly Mover: Temple of Sethraliss",
+        "post_type": "weekly_mover",
+        "link": "https://mythistone.com/dungeons/temple-of-sethraliss",
+        "social": "Exhibit A: Temple of Sethraliss dropped from B tier to C tier in a week. The dungeon did not change. The jury just stopped pretending. #WoW #MythicPlus https://mythistone.com/dungeons/temple-of-sethraliss",
+        "blog": "Nothing moved more over the last seven days than Temple of Sethraliss: tier from B to C.\n\nMost of the ladder barely shifts week to week this deep into a season, so a jump like this stands out.",
+        "post": "Exhibit A: Temple of Sethraliss dropped from B tier to C tier in a week. The dungeon did not change. The jury just stopped pretending. #WoW #MythicPlus https://mythistone.com/dungeons/temple-of-sethraliss",
+        "persona": "snarky_analyst",
+        "judge_score": 35.0,
+        "timestamp": 1796980276814
     }
 }
