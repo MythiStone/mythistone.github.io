@@ -2689,5 +2689,16 @@
         "persona": "pug_veteran",
         "judge_score": 34.0,
         "timestamp": 1797068083405
+    },
+    "data/social/spec_popularity_vs_performance_2026-12.png": {
+        "title": "Spec Popularity vs Performance",
+        "post_type": "spec_popularity_vs_performance",
+        "link": "https://mythistone.com/pages/dashboard",
+        "social": "Arcane Mage: most-played DPS spec. Also most overplayed for its results. Turns out spam button doesnt equal timer. #WoW #MythicPlus https://mythistone.com/pages/dashboard",
+        "blog": "Plotting popularity against performance, Subtlety Rogue is the biggest overperformer, punching above its play rate.\n\nArcane Mage, meanwhile, is more popular than its performance would predict.",
+        "post": "Arcane Mage: most-played DPS spec. Also most overplayed for its results. Turns out spam button doesnt equal timer. #WoW #MythicPlus https://mythistone.com/pages/dashboard",
+        "persona": "snarky_analyst",
+        "judge_score": 34.0,
+        "timestamp": 1797147289702
     }
 }
