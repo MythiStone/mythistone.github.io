@@ -404,7 +404,9 @@ def judge_candidates(client, drafts, payload, attempts=3):
         except Exception as e:
             print(f"[judge] {model} failed: {e}")
             continue
-        scores = _parse_scores(resp.choices[0].message.content, len(drafts))
+        # OpenRouter can answer 200 with an error body and choices=None instead of raising.
+        content = resp.choices[0].message.content if resp.choices else None
+        scores = _parse_scores(content, len(drafts))
         if not scores:
             print(f"[judge] {model} returned unparseable scores")
             continue
