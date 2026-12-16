@@ -1200,13 +1200,12 @@ def main(template_path, output_dir, debug=False, target_dungeon=None, skip_previ
                                 example_lust_route['route_key'], [])
                             pull['example_route'] = example_lust_route
 
-                # Validate lust_timeline contains at least one boss pull
-                has_boss_lust = any(pull_boss_ids(pull.get('top_npcs'), dungeon_bosses)
-                                    for pull in lust_timeline)
-
-                # Only throw a validation error if there is actually lust data available
-                if lust_timeline and len(lust_timeline) > 0 and not has_boss_lust:
-                    raise RuntimeError(f"Dungeon {dungeon_data['name']['en_US']} ({dungeon_id}) has no lust pull marked as a boss. This indicates missing boss NPC data in dungeons.json (fetchDungeonData.py).")
+                # Checked over every stored pull, not the top-20 lust list: some dungeons
+                # (Altar of Fangs) lust trash, so a boss pull can rank out of it legitimately.
+                has_boss_pull = any(pull_boss_ids(row['npc_ids'], dungeon_bosses)
+                                    for row in route_pull_rows)
+                if route_pull_rows and not has_boss_pull:
+                    raise RuntimeError(f"Dungeon {dungeon_data['name']['en_US']} ({dungeon_id}) has no route pull containing a boss. This indicates missing boss NPC data in dungeons.json (fetchDungeonData.py).")
 
                 # Every NPC the page shows (the "Most Lusted Pulls" compositions and the
                 # "Least Played NPCs" skip table) needs a name via npcs.json (else the template
