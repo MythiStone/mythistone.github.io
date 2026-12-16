@@ -2722,5 +2722,16 @@
         "persona": "snarky_analyst",
         "judge_score": null,
         "timestamp": 1797345284943
+    },
+    "data/social/spec_distribution_by_level_2026-12.png": {
+        "title": "Spec Distribution Across Key Levels",
+        "post_type": "spec_distribution_by_level",
+        "link": "https://mythistone.com/pages/dashboard",
+        "social": "At +25 the Light brings a Herald and an Arms warrior walks into a vault with an Elemental shaman. No mages no rogues just faith rage and lightning. The meta bends at the ceiling #WoW #MythicPlus https://mythistone.com/pages/dashboard",
+        "blog": "Once keys reach level 25, the field narrows to a handful of specs: Holy - Paladin, Arms - Warrior, Elemental - Shaman.\n\nLower keys stay far more varied; the highest levels concentrate around a few specs.",
+        "post": "At +25 the Light brings a Herald and an Arms warrior walks into a vault with an Elemental shaman. No mages no rogues just faith rage and lightning. The meta bends at the ceiling #WoW #MythicPlus https://mythistone.com/pages/dashboard",
+        "persona": "lore_nerd",
+        "judge_score": 34.0,
+        "timestamp": 1797409828161
     }
 }
