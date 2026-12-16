@@ -29,18 +29,6 @@
     "aoe": false,
     "schools": []
   },
-  "32409": {
-    "name": "Shadow Word: Death",
-    "icon": "spell_shadow_demonicfortitude",
-    "description": "A word of dark binding that inflicts 0 Shadow damage to your target. If your target is not killed by Shadow Word: Death, you take backlash damage equal to 5% of your maximum health. Damage increased by 150% to targets below 20% health.",
-    "damage": null,
-    "periodic_damage": null,
-    "tick_damage": null,
-    "aoe": false,
-    "schools": [
-      "Shadow"
-    ]
-  },
   "44427": {
     "name": "Enrage",
     "icon": "spell_shadow_unholyfrenzy",
@@ -1969,16 +1957,6 @@
       "Nature"
     ]
   },
-  "395029": {
-    "name": "Storm Infusion",
-    "icon": "spell_shaman_crashlightning",
-    "description": "Channeling storm energy.",
-    "damage": null,
-    "periodic_damage": null,
-    "tick_damage": null,
-    "aoe": false,
-    "schools": []
-  },
   "395292": {
     "name": "Fire Maw",
     "icon": "ability_warrior_dragonroar",
@@ -2901,16 +2879,6 @@
     "name": "Ritual of Summoning",
     "icon": "inv_doomguardpet_orange",
     "description": "Summons a powerful demon.",
-    "damage": null,
-    "periodic_damage": null,
-    "tick_damage": null,
-    "aoe": false,
-    "schools": []
-  },
-  "1220899": {
-    "name": "Summon Infernal",
-    "icon": "spell_shadow_summoninfernal",
-    "description": "Summons a slow but powerful Infernal that fixates onto players.",
     "damage": null,
     "periodic_damage": null,
     "tick_damage": null,
@@ -8879,6 +8847,19 @@
       "Nature"
     ]
   },
+  "1305213": {
+    "name": "Crushing Smash",
+    "icon": "spell_shaman_earthquake",
+    "description": "The caster inflicts 533,403 Physical damage and 145,473 Nature damage to its current target.",
+    "damage": 533403,
+    "periodic_damage": null,
+    "tick_damage": null,
+    "aoe": false,
+    "schools": [
+      "Physical",
+      "Nature"
+    ]
+  },
   "1305225": {
     "name": "Tectonic Strike",
     "icon": "inv_axe_2h_earthendungeon_c_01",
@@ -9593,19 +9574,6 @@
     "tick_damage": null,
     "aoe": false,
     "schools": [
-      "Nature"
-    ]
-  },
-  "1308546": {
-    "name": "Venomous Slash",
-    "icon": "ability_rogue_disembowel",
-    "description": "The creature strikes its current target, inflicting 581,894 Physical damage and an additional 58,189 Nature damage every 1 sec for 10 sec. Venom Shrapnel rains outward from the strike.",
-    "damage": 581894,
-    "periodic_damage": 581894,
-    "tick_damage": null,
-    "aoe": false,
-    "schools": [
-      "Physical",
       "Nature"
     ]
   },
