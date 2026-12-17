@@ -2744,5 +2744,16 @@
         "persona": "hype_caster",
         "judge_score": 35.0,
         "timestamp": 1797466062322
+    },
+    "data/social/spec_overview_260_2026-12.png": {
+        "title": "Outlaw Rogue Mythic+ Overview",
+        "post_type": "spec_overview",
+        "link": "https://mythistone.com/classes/Dps/Outlaw_Rogue",
+        "social": "Try to remember the last Outlaw Rogue who applied to your key. I'll wait. 24th most-played DPS spec out of 27. The next pirate who applies is getting an invite before I even check the rating. #WoW #MythicPlus https://mythistone.com/classes/Dps/Outlaw_Rogue",
+        "blog": "Outlaw Rogue has 215 K Mythic+ runs tracked this season. The Trickster hero tree leads at 98% of builds, with Fatebound (2%) trailing.\n\n88% of tracked runs beat the timer, and 6% earn all three chests. Most builds prioritise Crit > Haste > Versatility > Mastery. The best key so far: +24 Den of Nalorakk in 27:18.103.",
+        "post": "Try to remember the last Outlaw Rogue who applied to your key. I'll wait. 24th most-played DPS spec out of 27. The next pirate who applies is getting an invite before I even check the rating. #WoW #MythicPlus https://mythistone.com/classes/Dps/Outlaw_Rogue",
+        "persona": "pug_veteran",
+        "judge_score": 34.0,
+        "timestamp": 1797544933959
     }
 }
