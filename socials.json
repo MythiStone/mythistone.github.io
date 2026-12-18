@@ -2755,5 +2755,16 @@
         "persona": "pug_veteran",
         "judge_score": 34.0,
         "timestamp": 1797544933959
+    },
+    "data/social/weekly_mover_dungeon_587_2026-12-18.png": {
+        "title": "Weekly Mover: Murder Row",
+        "post_type": "weekly_mover",
+        "link": "https://mythistone.com/dungeons/murder-row",
+        "social": "Murder Row went B to A tier in a week. The meta broke its own kneecaps figuring this place out. Now the queue won't stop popping. #WoW #MythicPlus https://mythistone.com/dungeons/murder-row",
+        "blog": "Nothing moved more over the last seven days than Murder Row: highest timed key from +24 to +25 and tier from B to A.\n\nMost of the ladder barely shifts week to week this deep into a season, so a jump like this stands out.",
+        "post": "Murder Row went B to A tier in a week. The meta broke its own kneecaps figuring this place out. Now the queue won't stop popping. #WoW #MythicPlus https://mythistone.com/dungeons/murder-row",
+        "persona": "hype_caster",
+        "judge_score": 33.0,
+        "timestamp": 1797630743949
     }
 }
