@@ -2766,5 +2766,16 @@
         "persona": "hype_caster",
         "judge_score": 33.0,
         "timestamp": 1797630743949
+    },
+    "data/social/highest_run_mplus_587_25_1870945_1797428282000.png": {
+        "title": "Highest Run: +25 Murder Row",
+        "post_type": "highest_run",
+        "link": "https://mythistone.com/pages/dashboard",
+        "social": "Legends whisper that the +25 key conquered Murder Row in 31:10.945, a run that made the timer bow and the lore\u2011nerds raise a toast. #WoW #MythicPlus https://mythistone.com/pages/dashboard",
+        "blog": "The highest Mythic+ key MythiStone has tracked this season is a +25 Murder Row, timed in 31:10.945 on the EU region.\n\nCredit the group that ran it: Blood Death Knight, Holy Paladin, Arms Warrior, Subtlety Rogue, Elemental Shaman. That was 3 days ago. Every record here keeps moving as new keys get pushed.",
+        "post": "Legends whisper that the +25 key conquered Murder Row in 31:10.945, a run that made the timer bow and the lore\u2011nerds raise a toast. #WoW #MythicPlus https://mythistone.com/pages/dashboard",
+        "persona": "lore_nerd",
+        "judge_score": null,
+        "timestamp": 1797714549139
     }
 }
