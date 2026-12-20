@@ -2777,5 +2777,16 @@
         "persona": "lore_nerd",
         "judge_score": null,
         "timestamp": 1797714549139
+    },
+    "data/social/spec_overview_266_2026-12.png": {
+        "title": "Demonology Warlock Mythic+ Overview",
+        "post_type": "spec_overview",
+        "link": "https://mythistone.com/classes/Dps/Demonology_Warlock",
+        "social": "Diabolist is on 100% of builds, Soul Harvester basically doesn't exist. Guess we all know which tree we're pulling. #WoW #MythicPlus https://mythistone.com/classes/Dps/Demonology_Warlock",
+        "blog": "Demonology Warlock has 2.1 M Mythic+ runs tracked this season. The Diabolist hero tree leads at 100% of builds, with Soul Harvester (0%) trailing.\n\nGroups time keys with the spec 89% of the time and three-chest 8% of them. Most builds prioritise Haste > Crit > Mastery > Versatility. The best key so far: +24 Den of Nalorakk in 30:14.531.",
+        "post": "Diabolist is on 100% of builds, Soul Harvester basically doesn't exist. Guess we all know which tree we're pulling. #WoW #MythicPlus https://mythistone.com/classes/Dps/Demonology_Warlock",
+        "persona": "deadpan_raid_leader",
+        "judge_score": null,
+        "timestamp": 1797802113089
     }
 }
