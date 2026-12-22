@@ -6906,18 +6906,26 @@ SELECT run_fingerprint FROM Mythistone.wcl_processed_runs
 WHERE run_fingerprint IN ({placeholders})
 """
 
-# A run found again keeps its attempts and last error.
+# A run found again keeps its attempts and last error, and the count of its least covered spec.
 UPSERT_WCL_FIGHT_QUEUE_SQL = """
-INSERT INTO Mythistone.wcl_fight_queue (report_code, fight_id, dungeon_id, run_start_ms, keystone_level)
-VALUES (%s, %s, %s, %s, %s)
-ON DUPLICATE KEY UPDATE report_code = report_code
+INSERT INTO Mythistone.wcl_fight_queue
+  (report_code, fight_id, dungeon_id, run_start_ms, keystone_level, spec_runs)
+VALUES (%s, %s, %s, %s, %s, %s)
+ON DUPLICATE KEY UPDATE spec_runs = LEAST(spec_runs, VALUES(spec_runs))
+"""
+
+# A run has one winning pull per boss, so the most logged boss gives the spec's runs.
+FETCH_WCL_SPEC_DUNGEON_RUNS_SQL = """
+SELECT COALESCE(MAX(player_pulls), 0)
+FROM Mythistone.aggregated_wcl_spec_pull
+WHERE spec_id = %s AND dungeon_id = %s AND family_key LIKE 'b:%%'
 """
 
 POP_WCL_FIGHT_QUEUE_SQL = """
 SELECT report_code, fight_id, dungeon_id, run_start_ms, keystone_level, attempts
 FROM Mythistone.wcl_fight_queue
 WHERE attempts < 3
-ORDER BY run_start_ms DESC
+ORDER BY spec_runs, run_start_ms DESC
 LIMIT %s
 """
 
@@ -7078,13 +7086,19 @@ def fetch_wcl_processed_fingerprints(connection, cursor, fingerprints):
 
 
 def upsert_wcl_fight_queue(connection, cursor, rows):
-    """rows: (report_code, fight_id, dungeon_id, run_start_ms, keystone_level). Does not commit."""
+    """rows: (report_code, fight_id, dungeon_id, run_start_ms, keystone_level, spec_runs), spec_runs
+    being fetch_wcl_spec_dungeon_runs of the spec whose ranking lists the run. Does not commit."""
     if rows:
         executemany_with_retry(connection, cursor, UPSERT_WCL_FIGHT_QUEUE_SQL, rows)
 
 
+def fetch_wcl_spec_dungeon_runs(connection, cursor, spec_id, dungeon_id):
+    """Roughly how many runs of the 14-day window cover the spec in the dungeon, as of last night."""
+    return int(fetch_with_retry(connection, cursor, FETCH_WCL_SPEC_DUNGEON_RUNS_SQL, (spec_id, str(dungeon_id)))[0][0])
+
+
 def pop_wcl_fight_queue(connection, cursor, limit):
-    """Up to ``limit`` queued fights with fewer than 3 attempts, newest run first:
+    """Up to ``limit`` queued fights with fewer than 3 attempts, least covered spec first, then newest:
     [(report_code, fight_id, dungeon_id, run_start_ms, keystone_level, attempts)]. They stay
     queued until delete_wcl_fight_queue runs in the run's transaction."""
     return fetch_with_retry(connection, cursor, POP_WCL_FIGHT_QUEUE_SQL, (limit,))

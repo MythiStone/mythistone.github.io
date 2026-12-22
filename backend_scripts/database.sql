@@ -1526,6 +1526,7 @@ CREATE TABLE `wcl_fight_queue` (
   `dungeon_id` varchar(100) NOT NULL,
   `run_start_ms` bigint unsigned NOT NULL,
   `keystone_level` smallint unsigned NOT NULL,
+  `spec_runs` int unsigned NOT NULL DEFAULT '4294967295',
   `queued_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `attempts` tinyint unsigned NOT NULL DEFAULT '0',
   `last_error` varchar(512) DEFAULT NULL,

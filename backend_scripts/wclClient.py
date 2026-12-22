@@ -1,7 +1,8 @@
 """Async client for the Warcraft Logs v2 GraphQL API (client credentials).
 
 Every request also selects rateLimitData, and the client sleeps until the hour resets once the pool
-the request draws from is past POOL_SHARE: the overall pool, plus the "database" pool for rankings.
+the request draws from is past pool_share (POOL_SHARE unless the caller sets it): the overall pool,
+plus the "database" pool for rankings.
 Report fetches never wait on the database pool, so a busy sweeper does not stall the worker.
 """
 import asyncio
@@ -28,8 +29,9 @@ class NoMplusZone(WclError):
 
 
 class WclClient:
-    def __init__(self, session: aiohttp.ClientSession):
+    def __init__(self, session: aiohttp.ClientSession, pool_share=POOL_SHARE):
         self.session = session
+        self.pool_share = pool_share
         self.client_id = os.environ["WCL_CLIENT_ID"]
         self.client_secret = os.environ["WCL_CLIENT_SECRET"]
         self.token = None
@@ -51,8 +53,8 @@ class WclClient:
         r = self.rate
         if not r:
             return
-        if (r["pointsSpentThisHour"] >= POOL_SHARE * r["limitPerHour"]
-                or database and r["databasePointsSpentThisHour"] >= POOL_SHARE * r["databaseLimitPerHour"]):
+        if (r["pointsSpentThisHour"] >= self.pool_share * r["limitPerHour"]
+                or database and r["databasePointsSpentThisHour"] >= self.pool_share * r["databaseLimitPerHour"]):
             wait = int(r["pointsResetIn"]) + 5
             print(f"[wcl] {r['pointsSpentThisHour']:.0f}/{r['limitPerHour']} points, "
                   f"{r['databasePointsSpentThisHour']:.0f}/{r['databaseLimitPerHour']} database points; "
@@ -126,7 +128,7 @@ class WclClient:
     async def events(self, code, fight, queries: dict):
         """{alias: [event, ...]} for several `events` fields, each given as its extra arguments
         (e.g. 'dataType: Casts, hostilityType: Enemies'). They go out aliased in one request per
-        round, which WCL bills as one query, and each pages on its own nextPageTimestamp."""
+        round, and each pages on its own nextPageTimestamp."""
         out = {alias: [] for alias in queries}
         cursor = {alias: fight["startTime"] for alias in queries}
         while cursor:

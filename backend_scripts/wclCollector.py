@@ -1,8 +1,9 @@
 """Warcraft Logs pull intelligence: the collector task and its debug CLI.
 
 Production: collectLeaderboardData.main runs run_wcl. Its sweeper queues the ranked runs of every
-(dungeon, spec) in the last SWEEP_DAYS, least recently swept pair first, and its worker turns each
-queued run into wcl_* aggregate deltas and example-log rows, written in one transaction.
+(dungeon, spec) in the last SWEEP_DAYS, each pair every SWEEP_INTERVAL, and its worker turns each
+queued run, those of the least covered specs first, into wcl_* aggregate deltas and example-log
+rows, written in one transaction.
 
 Debug:
   python backend_scripts/wclCollector.py --dry-run CODE FIGHT [--route KSG_KEY] [--friendly-sightings]
@@ -27,7 +28,7 @@ import re
 import time
 import traceback
 from collections import Counter, defaultdict
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import aiohttp
@@ -45,6 +46,8 @@ EVENT_CACHE_DIR = os.path.join("tmp", "wcl_event_cache")
 LUST_TOOLTIP = "haste by 30%"
 SWEEP_DAYS = 14
 SWEEP_PAGES = 1
+SWEEP_INTERVAL = timedelta(hours=12)
+SWEEPER_IDLE_S = 300
 WORKER_BATCH = 20
 WORKER_IDLE_S = 300
 # Matches the queue pop, which skips fights with 3 attempts.
@@ -54,11 +57,24 @@ ERROR_BACKOFF_S = (60, 3600)
 
 SIGHTING_QUERIES = {
     "enemyCasts": "dataType: Casts, hostilityType: Enemies, includeResources: true",
-    "enemyDamage": "dataType: DamageDone, hostilityType: Enemies, includeResources: true",
     "enemyDeaths": "dataType: Deaths, hostilityType: Enemies, includeResources: true",
     "enemySummons": "dataType: Summons, hostilityType: Enemies",
 }
-FRIENDLY_DAMAGE = {"friendlyDamage": "dataType: DamageDone, hostilityType: Friendlies, includeResources: true"}
+# A run holds 90k-290k player hits, and WCL bills every 10k-event page. The builder needs when an enemy
+# first loses HP and when it dies: hits on one at 99% or more before them, or leaving it at 1% or less.
+# Some enemies spawn hurt, at an exact whole percent (seen from 15 to 92): the modulo keeps hits on one
+# within 0.005% of a whole percent before them. The timestamp sample finds the rest, such as adds a boss
+# splits its HP into. A hit without resources (immune) compares as 0 and would pass.
+# WCL expressions take no decimals, and target.firstSeen costs ~10 points a run.
+FRIENDLY_DAMAGE_FILTER = (
+    "resources.maxHitPoints > 0 AND ("
+    "resources.hitPoints * 100 + effectiveDamage * 100 >= resources.maxHitPoints * 99"
+    " OR resources.hitPoints * 100 <= resources.maxHitPoints"
+    " OR (resources.hitPoints * 100000 + effectiveDamage * 100000 + resources.maxHitPoints * 5)"
+    " % (resources.maxHitPoints * 1000) <= resources.maxHitPoints * 10"
+    " OR timestamp % 40 = 0)")
+FRIENDLY_DAMAGE = {"friendlyDamage": "dataType: DamageDone, hostilityType: Friendlies, includeResources: true, "
+                                     f'filterExpression: "{FRIENDLY_DAMAGE_FILTER}"'}
 
 
 def load_json(path):
@@ -120,7 +136,7 @@ def boss_windows(fight):
 
 
 def sighting_events(events):
-    return events["enemyCasts"] + events["enemyDamage"] + events.get("friendlyDamage", [])
+    return events["enemyCasts"] + events.get("friendlyDamage", [])
 
 
 async def fetch_route(session, key):
@@ -404,11 +420,14 @@ def _write_run(code, fight_id, fingerprint, cm, run_start_ms, status, writes=(),
 
 
 def _queue_fresh(conn, cursor, fights, cm, spec_id):
-    """Queues the fights neither processed nor already queued, and returns them."""
+    """Queues the fights not processed yet and returns those that were not queued before."""
     keys = [f[:2] for f in fights]
-    known = db.fetch_wcl_processed_runs(conn, cursor, keys) | db.fetch_wcl_queued_runs(conn, cursor, keys)
-    fresh = [f for f in fights if f[:2] not in known]
-    db.upsert_wcl_fight_queue(conn, cursor, fresh)
+    processed = db.fetch_wcl_processed_runs(conn, cursor, keys)
+    queued = db.fetch_wcl_queued_runs(conn, cursor, keys)
+    spec_runs = db.fetch_wcl_spec_dungeon_runs(conn, cursor, spec_id, cm)
+    # Queued ones too: this spec may be less covered than the one that queued them.
+    db.upsert_wcl_fight_queue(conn, cursor, [(*f, spec_runs) for f in fights if f[:2] not in processed])
+    fresh = [f for f in fights if f[:2] not in processed | queued]
     db.update_wcl_crawl_state(conn, cursor, cm, spec_id, len(fresh))
     return fresh
 
@@ -440,11 +459,16 @@ async def ranked_fights(client, encounter_id, spec_row, cm, now_ms):
     return list(out.values())
 
 
-def next_pair(static, enc_ids, crawl_state):
-    """The (cm, spec row) swept least recently, never swept first."""
+def next_pair(static, enc_ids, crawl_state, now):
+    """The (cm, spec row) swept least recently, never swept first, or None while every pair was swept
+    within SWEEP_INTERVAL of now (naive UTC, as last_swept_at)."""
     swept = {(str(d), int(s)): t for d, s, t, _ in crawl_state}
-    return min(((cm, row) for cm in sorted(enc_ids) for row in static["spec_rows"]),
-               key=lambda p: swept.get((p[0], p[1][2])) or datetime.min)
+
+    def last(pair):
+        return swept.get((pair[0], pair[1][2])) or datetime.min
+
+    pair = min(((cm, row) for cm in sorted(enc_ids) for row in static["spec_rows"]), key=last)
+    return pair if now - last(pair) >= SWEEP_INTERVAL else None
 
 
 def _publish_rate(client, stats):
@@ -460,7 +484,11 @@ async def run_sweeper(client, static, enc_ids, write_gate, log, stats):
     while True:
         await write_gate.pause_point()
         state = await asyncio.to_thread(_db, db.fetch_wcl_crawl_state)
-        cm, spec_row = next_pair(static, enc_ids, state)
+        pair = next_pair(static, enc_ids, state, datetime.now(timezone.utc).replace(tzinfo=None))
+        if pair is None:
+            await asyncio.sleep(SWEEPER_IDLE_S)
+            continue
+        cm, spec_row = pair
         fights = await ranked_fights(client, enc_ids[cm], spec_row, cm, int(time.time() * 1000))
         async with write_gate:
             fresh = await asyncio.to_thread(_db, lambda c, cur: _queue_fresh(c, cur, fights, cm, spec_row[2]))
@@ -620,7 +648,7 @@ async def dry_run(args):
         route = [[tuple(npc_count) for npc_count in pull] for pull in route] if route else None
     else:
         async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=120)) as session:
-            client = WclClient(session)
+            client = WclClient(session, pool_share=1.0)     # may use the share the collector leaves free
             fight, actor_list = await client.fight(args.code, args.fight)
             events = await fetch_events(client, args.code, fight, {a["id"]: a for a in actor_list}, static,
                                         args.friendly_sightings)
