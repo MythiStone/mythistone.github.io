@@ -270,6 +270,8 @@ CACHE_MAX_SIZE = 5000
 ROUTE_PAGES_PER_DUNGEON = 500
 # The route poller rescans every leaderboard this often.
 ROUTE_SWEEP_SECONDS = 6 * 3600
+# the purge window of the route and aura tables
+ROUTE_MAX_AGE_SECONDS = 28 * 24 * 3600
 
 for region in REGIONS:
     id_var = f"BLIZ_CLIENT_ID_{region.upper()}"
@@ -302,6 +304,9 @@ store_failures: dict[str, int] = {}
 # (4 profile calls) and stored (about 16 gear rows plus children) again.
 MEMBER_REUSE_SECONDS = float(getenv_clean("MEMBER_REUSE_SECONDS", "3600"))
 MEMBER_REUSE_MAX_ENTRIES = 200_000
+# reuse_key -> (fetch task, expiry) until the member is stored and enqueued_profiles
+# takes over: a group's runs arrive together, before the first one is stored.
+member_fetches: dict[tuple, tuple[asyncio.Task, float]] = {}
 enqueued_profiles: dict[tuple, tuple[int, float]] = {}
 
 
@@ -482,6 +487,11 @@ def listed_video_ids(run: dict) -> set[int]:
     """Ids of the POV videos a leaderboard list entry carries (the list payload has
     the same `videos` array as run-details)."""
     return {v["video_id"] for v in build_video_rows(run, 0)}
+
+
+def route_run_expired(ts: int | None) -> bool:
+    """True for a run completed longer ago than the route and aura tables keep."""
+    return not ts or int(ts) < int(time.time()) - ROUTE_MAX_AGE_SECONDS
 
 
 def order_route_sweep(listed: dict, handled_run_ids: set, known_video_ids: set) -> list[tuple]:
@@ -819,6 +829,7 @@ async def route_poller_task(session: ClientSession):
     while not cancel_event.is_set():
         sweep_started = time.monotonic()
         listed = {}  # run_id -> video ids the leaderboard lists for it
+        got_rankings = False
         for slug in dungeon_slugs:
             failed_pages = 0
             for page in range(ROUTE_PAGES_PER_DUNGEON):
@@ -833,6 +844,7 @@ async def route_poller_task(session: ClientSession):
                 failed_pages = 0
                 rankings = data.get("rankings", [])
                 if not rankings: break
+                got_rankings = True
 
                 if not CURRENT_SEASON:
                     CURRENT_SEASON = data.get("params", {}).get("season", "")
@@ -841,10 +853,15 @@ async def route_poller_task(session: ClientSession):
                     run = entry.get("run")
                     if not run or run.get("logged_run_id") is None: continue
                     keystone_id = run.get("keystone_run_id")
+                    completed_at = run.get("completed_at")
+                    if completed_at and route_run_expired(
+                        datetime.fromisoformat(completed_at.replace("Z", "+00:00")).timestamp()
+                    ):
+                        continue
                     if keystone_id is not None:
                         listed[keystone_id] = listed_video_ids(run)
 
-        if not listed:
+        if not got_rankings:
             await asyncio.sleep(600)  # nothing came back at all: rescan soon
             continue
 
@@ -868,8 +885,7 @@ async def route_poller_task(session: ClientSession):
             if not raider:
                 continue
 
-            ts = raider.get("timestamp")
-            if not ts or int(ts) < int(time.time()) - (28 * 24 * 60 * 60):
+            if route_run_expired(raider.get("timestamp")):
                 handled_run_ids.add(run_id)
                 known_video_ids.update(listed[run_id])
                 continue
@@ -1625,6 +1641,35 @@ def parse_loadout_for_db(spec_id, season, rank, loadout_detail):
     return items_rows, gems_rows, talents_rows, enchants_rows, loadout_text
 
 
+def stored_loadout_date(value):
+    """raider.io loadout date as the DATETIME string top_player_loadouts stores, or None."""
+    try:
+        return datetime.fromisoformat(str(value).replace("Z", "+00:00")).strftime("%Y-%m-%d %H:%M:%S")
+    except ValueError:
+        return None
+
+
+def reusable_loadouts(stored, spec_id):
+    """{(loadout_key, loadout date): parse_loadout_for_db result} of fetch_top50_loadouts
+    rows. A logged M+ loadout is a snapshot of one run, so a stored one needs no second
+    fetch. Incomplete ones are left out, so they are fetched again."""
+    out = {}
+    for ld in stored:
+        key, date = ld["loadout_key"], ld["loadout_updated_at"]
+        if not (str(key).startswith("logged-mplus") and date and ld["loadout_text"]
+                and ld["items"] and ld["talents"]):
+            continue
+        # season and rank are placeholders: the writer sets both
+        out[(key, str(date))] = (
+            [(spec_id, None, None, i["slot"], i["item_id"], i["item_level"], i["bonus_ids"]) for i in ld["items"]],
+            [(spec_id, None, None, g["gem_item_id"]) for g in ld["gems"] for _ in range(g["usage_count"])],
+            [(spec_id, None, None, t["node_id"], t["node_rank"], t["entry_id"], t["spell_id"]) for t in ld["talents"]],
+            [(spec_id, None, None, e["slot_group"], e["enchantment_id"]) for e in ld["enchants"]],
+            ld["loadout_text"],
+        )
+    return out
+
+
 def extract_rankings_from_spec_response(data):
     """Normalize Raider.IO /rankings/specs response to a list of ranking entries.
 
@@ -1694,6 +1739,13 @@ async def run_raiderio_top_loadouts(session):
             GLOBAL_STATS.console_log(f"Unable to determine Raider.IO season automatically: {e}")
             season = ""
 
+    try:
+        stored_season = await get_current_season_id(session, REGIONS[0])
+    except Exception as e:
+        # only costs the reuse of stored loadouts, so the pass goes on without it
+        GLOBAL_STATS.console_log(f"Top loadouts: no season id, fetching every loadout again: {e}")
+        stored_season = None
+
     with closing(databaseConnector.get_connection()) as conn:
         cursor = conn.cursor()
 
@@ -1714,6 +1766,17 @@ async def run_raiderio_top_loadouts(session):
                     continue
 
                 GLOBAL_STATS.console_log(f"Collecting top loadouts for spec {spec_id} ({class_slug}/{spec_slug})")
+                stored = {}
+                if stored_season is not None:
+                    stored = reusable_loadouts(
+                        await asyncio.to_thread(
+                            databaseConnector.fetch_top50_loadouts,
+                            conn, cursor, spec_id, stored_season, TOP_PLAYER_LOADOUTS_TARGET,
+                        ),
+                        spec_id,
+                    )
+                    conn.commit()  # no open transaction while raider.io is asked for minutes
+                reused = fetched = 0
                 collected = {}
                 page = 0
                 while len(collected) < TOP_PLAYER_LOADOUTS_TARGET and page < TOP_PLAYER_LOADOUTS_PAGE_LIMIT:
@@ -1820,6 +1883,10 @@ async def run_raiderio_top_loadouts(session):
                                     ld_zone_id = None
                                 if ld_zone_id != zid or _foreign_spec_loadout(ld, spec_id):
                                     continue
+                                # the writer drops off-rotation dungeons, so do not fetch them
+                                ld_map_id = z.get("map_challenge_mode_id")
+                                if ld_map_id is not None and int(ld_map_id) not in CURRENT_DUNGEON_MAP_IDS:
+                                    continue
                                 # get mythic level for the loadout (logged-mplus)
                                 lvl = ld.get("mythic_level") or ld.get("mythicLevel") or 0
                                 try:
@@ -1841,6 +1908,15 @@ async def run_raiderio_top_loadouts(session):
                             selected = None
                             for _lvl, _date, chosen in matches:
                                 loadout_id = chosen.get("optionKey") or chosen.get("id")
+                                known = stored.get((
+                                    str(loadout_id),
+                                    stored_loadout_date(chosen.get("loadoutDate") or chosen.get("createdAt")),
+                                ))
+                                if known:
+                                    selected = (chosen, loadout_id, known)
+                                    reused += 1
+                                    break
+                                fetched += 1
                                 detail = None
                                 try:
                                     if loadout_id:
@@ -1889,6 +1965,9 @@ async def run_raiderio_top_loadouts(session):
                     page += 1
                     await asyncio.sleep(TOP_PLAYER_LOADOUTS_PAGE_SLEEP)
 
+                GLOBAL_STATS.console_log(
+                    f"Top loadouts for spec {spec_id}: {fetched} details fetched, {reused} already stored"
+                )
                 # persist top N ranks in DB (ensure ranks 1..N canonical)
                 ranks_sorted = sorted(collected.keys())[:TOP_PLAYER_LOADOUTS_TARGET]
                 # cache Blizzard numeric season id per region to avoid repeated API calls
@@ -1904,14 +1983,7 @@ async def run_raiderio_top_loadouts(session):
                         talents = entry.get("talents") or []
                         enchants = entry.get("enchants") or []
 
-                        # convert loadout_updated_at to DATETIME string if present
-                        lut = None
-                        if meta.get("loadout_updated_at"):
-                            try:
-                                lut_dt = datetime.fromisoformat(str(meta["loadout_updated_at"]).replace("Z", "+00:00"))
-                                lut = lut_dt.strftime("%Y-%m-%d %H:%M:%S")
-                            except Exception:
-                                lut = None
+                        lut = stored_loadout_date(meta.get("loadout_updated_at"))
 
                         gated = False
                         try:
@@ -2258,6 +2330,8 @@ async def realm_poller(region: str, session: ClientSession, max_keys, reporter=N
         )
         await asyncio.sleep(60)
     active_period = max(periods)
+    # Like season and period, a realm's dungeon list only changes with a season.
+    realm_dungeons: dict[int, list[dict]] = {}
 
     while True:
         failed = 0
@@ -2267,9 +2341,12 @@ async def realm_poller(region: str, session: ClientSession, max_keys, reporter=N
             # the region's poller: main() gathers with return_exceptions=True, so
             # a crash here would go unnoticed until the next daily restart.
             try:
-                dungeons = await get_leaderboard_index(session, region, realm)
+                if not realm_dungeons.get(realm):
+                    realm_dungeons[realm] = await get_leaderboard_index(
+                        session, region, realm
+                    )
                 await GLOBAL_STATS.increment("checked_realm")
-                for dungeon in dungeons:
+                for dungeon in realm_dungeons[realm]:
                     await fetch_leaderboard_and_queue(
                         session,
                         current_season,
@@ -2379,9 +2456,115 @@ async def simple_worker(name: str, session: ClientSession):
             simple_queue.task_done()
 
 
+async def fetch_member(session: ClientSession, region: str, member: dict, reuse_key: tuple) -> dict:
+    """One group member of a leaderboard run with gear, talents, stats and M+ scores."""
+    global fetched_profiles
+    profile = member["profile"]
+    name_l = profile["name"].lower()
+    realm_slug = profile["realm"]["slug"].lower()
+
+    (
+        eq_data,
+        spec_all,
+        stats,
+        (mplus_score, dungeon_scores),
+    ) = await asyncio.gather(
+        get_equipment(session, region, realm_slug, name_l),
+        get_specializations(session, region, realm_slug, name_l),
+        get_stats(session, region, realm_slug, name_l),
+        get_mythic_keystone_profile(session, region, realm_slug, name_l),
+    )
+    fetched_profiles += 1
+    await GLOBAL_STATS.increment("fetched_profile")
+    try:
+        active_spec = next(
+            s
+            for s in spec_all
+            if s["specialization"]["id"]
+            == member["specialization"]["id"]
+        )
+    except StopIteration:
+        active_spec = {
+            "id": member["specialization"]["id"],
+            "name": "",
+            "loadouts": [],
+        }
+        await GLOBAL_STATS.increment("no_active_spec")
+    if active_spec.get("loadouts"):
+        active_loadout = next(
+            l for l in active_spec["loadouts"] if l["is_active"]
+        )
+    else:
+        active_loadout = {
+            "talent_loadout_code": None,
+            "selected_hero_talent_tree": {"id": None},
+            "selected_class_talents": [],
+            "selected_spec_talents": [],
+            "selected_hero_talents": [],
+        }
+
+    return {
+        "spec_id": member["specialization"]["id"],
+        "loadout": active_loadout["talent_loadout_code"],
+        "hero_talent_id": active_loadout[
+            "selected_hero_talent_tree"
+        ]["id"],
+        "class_talents": aggregate_talents(active_loadout.get("selected_class_talents", [])),
+        "spec_talents": aggregate_talents(active_loadout.get("selected_spec_talents", [])),
+        "hero_talents": aggregate_talents(active_loadout.get("selected_hero_talents", [])),
+        "equipment": [
+            {
+                "slot": item["slot"]["type"],
+                "item_id": item["item"]["id"],
+                "item_level": item["level"]["value"],
+                "enchantments": [
+                    e["enchantment_id"]
+                    for e in item.get("enchantments", [])
+                    if e
+                ],
+                "sockets": [
+                    (s["socket_type"]["type"], s["item"]["id"])
+                    for s in item.get("sockets", [])
+                    if s.get("socket_type") and s.get("item")
+                ],
+                "bonuses": [
+                    b for b in item.get("bonus_list", []) if b
+                ],
+            }
+            for item in eq_data
+            if item.get("item")
+        ],
+        "stats": stats,
+        # set once stored, see process_batch
+        "reuse_key": reuse_key,
+        # Character identity + M+ score at run time. Detailed
+        # fields (name / realm / score) are advanced-only and
+        # purged with the run at 14 days.
+        "region": region,
+        "blizzard_character_id": profile["id"],
+        "character_name": profile["name"],
+        "realm_slug": profile["realm"]["slug"],
+        "mplus_score": mplus_score,
+        "dungeon_scores": dungeon_scores,
+    }
+
+
+def shared_member_fetch(session, region, member, reuse_key) -> tuple[asyncio.Task, bool]:
+    """The running or finished fetch of this character on this spec, and whether it
+    already existed. A failed one is started again."""
+    entry = member_fetches.get(reuse_key)
+    if entry and entry[1] > time.monotonic():
+        task = entry[0]
+        if not task.done() or not (task.cancelled() or task.exception()):
+            return task, True
+    task = asyncio.create_task(fetch_member(session, region, member, reuse_key))
+    member_fetches[reuse_key] = (task, time.monotonic() + MEMBER_REUSE_SECONDS)
+    return task, False
+
+
 async def advanced_worker(name: str, session: ClientSession):
     """Does everything simple_worker does, then fetches equipment+all specs for each member."""
-    global fetched_runs, fetched_profiles, enqueued_profiles
+    global enqueued_profiles
     while not cancel_event.is_set():
         region, season, period_id, realm_id, dungeon, group = await advanced_queue.get()
         try:
@@ -2413,95 +2596,10 @@ async def advanced_worker(name: str, session: ClientSession):
                     run_obj["members"].append({"member_id": cached[0]})
                     await GLOBAL_STATS.increment("reused_profile")
                 else:
-                    name_l = profile["name"].lower()
-                    realm_slug = profile["realm"]["slug"].lower()
-
-                    (
-                        eq_data,
-                        spec_all,
-                        stats,
-                        (mplus_score, dungeon_scores),
-                    ) = await asyncio.gather(
-                        get_equipment(session, region, realm_slug, name_l),
-                        get_specializations(session, region, realm_slug, name_l),
-                        get_stats(session, region, realm_slug, name_l),
-                        get_mythic_keystone_profile(session, region, realm_slug, name_l),
-                    )
-                    await GLOBAL_STATS.increment("fetched_profile")
-                    try:
-                        active_spec = next(
-                            s
-                            for s in spec_all
-                            if s["specialization"]["id"]
-                            == member["specialization"]["id"]
-                        )
-                    except StopIteration:
-                        active_spec = {
-                            "id": member["specialization"]["id"],
-                            "name": "",
-                            "loadouts": [],
-                        }
-                        await GLOBAL_STATS.increment("no_active_spec")
-                    if active_spec.get("loadouts"):
-                        active_loadout = next(
-                            l for l in active_spec["loadouts"] if l["is_active"]
-                        )
-                    else:
-                        active_loadout = {
-                            "talent_loadout_code": None,
-                            "selected_hero_talent_tree": {"id": None},
-                            "selected_class_talents": [],
-                            "selected_spec_talents": [],
-                            "selected_hero_talents": [],
-                        }
-
-                    run_obj["members"].append(
-                        {
-                            "spec_id": member["specialization"]["id"],
-                            "loadout": active_loadout["talent_loadout_code"],
-                            "hero_talent_id": active_loadout[
-                                "selected_hero_talent_tree"
-                            ]["id"],
-                            "class_talents": aggregate_talents(active_loadout.get("selected_class_talents", [])),
-                            "spec_talents": aggregate_talents(active_loadout.get("selected_spec_talents", [])),
-                            "hero_talents": aggregate_talents(active_loadout.get("selected_hero_talents", [])),
-                            "equipment": [
-                                {
-                                    "slot": item["slot"]["type"],
-                                    "item_id": item["item"]["id"],
-                                    "item_level": item["level"]["value"],
-                                    "enchantments": [
-                                        e["enchantment_id"]
-                                        for e in item.get("enchantments", [])
-                                        if e
-                                    ],
-                                    "sockets": [
-                                        (s["socket_type"]["type"], s["item"]["id"])
-                                        for s in item.get("sockets", [])
-                                        if s.get("socket_type") and s.get("item")
-                                    ],
-                                    "bonuses": [
-                                        b for b in item.get("bonus_list", []) if b
-                                    ],
-                                }
-                                for item in eq_data
-                                if item.get("item")
-                            ],
-                            "stats": stats,
-                            # set once stored, see process_batch
-                            "reuse_key": reuse_key,
-                            # Character identity + M+ score at run time. Detailed
-                            # fields (name / realm / score) are advanced-only and
-                            # purged with the run at 14 days.
-                            "region": region,
-                            "blizzard_character_id": profile["id"],
-                            "character_name": profile["name"],
-                            "realm_slug": profile["realm"]["slug"],
-                            "mplus_score": mplus_score,
-                            "dungeon_scores": dungeon_scores,
-                        }
-                    )
-                    fetched_profiles += 1
+                    task, shared = shared_member_fetch(session, region, member, reuse_key)
+                    run_obj["members"].append(await task)
+                    if shared:
+                        await GLOBAL_STATS.increment("reused_profile")
 
             # enqueue the whole run object
             await database_queue.put(run_obj)
@@ -2676,6 +2774,10 @@ async def process_batch(name, conn, batch, stats_collector=None):
     global _last_reuse_prune
     stored, failed = await asyncio.to_thread(_store_batch, name, conn, batch)
 
+    for r in batch:
+        for m in r["members"]:
+            member_fetches.pop(m.get("reuse_key"), None)
+
     now = time.monotonic()
     counts = Counter()
     talent_sets = set()
@@ -2726,6 +2828,8 @@ async def process_batch(name, conn, batch, stats_collector=None):
         _last_reuse_prune = now
         for key in [k for k, v in enqueued_profiles.items() if v[1] <= now]:
             del enqueued_profiles[key]
+        for key in [k for k, v in member_fetches.items() if v[1] <= now]:
+            del member_fetches[key]
         if len(enqueued_profiles) > MEMBER_REUSE_MAX_ENTRIES:
             enqueued_profiles.clear()
 

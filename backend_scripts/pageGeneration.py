@@ -1,12 +1,17 @@
 import html
 import json
+import multiprocessing
+import multiprocessing.connection
 import os
 import re
+import sys
+import traceback
 from collections import Counter, defaultdict
 
 from jinja2 import Environment, FileSystemLoader, Template, select_autoescape
 
 import databaseConnector
+import commonUtils
 from commonUtils import slugify, build_consumable_slug_map, rank_run_entries  # noqa: F401 - re-exported
 
 # Whitespace and markup inside these must reach the browser untouched.
@@ -50,6 +55,63 @@ class _PageTemplate(Template):
         if (self.name or "").endswith(".html"):
             return postprocess_html(rendered)
         return rendered
+
+
+class RenderPool:
+    """Runs CPU-only page renders in forked children while the caller fetches the
+    next page's data, so rendering uses every core and the database still sees
+    one query at a time. A fork inherits the page data without pickling it.
+    Windows cannot fork, so there each render runs inline."""
+
+    def __init__(self):
+        self._workers = os.cpu_count() or 1
+        self._running = {}
+        self._fork = None if sys.platform == "win32" else multiprocessing.get_context("fork")
+
+    def submit(self, label, render):
+        """``render()`` writes its page itself and must not touch the database."""
+        if self._fork is None:
+            render()
+            return
+        while len(self._running) >= self._workers:
+            self._reap()
+        lookups = commonUtils.LenientLookup.live()
+        receiver, sender = self._fork.Pipe(duplex=False)
+        child = self._fork.Process(target=self._child, args=(render, lookups, sender))
+        child.start()
+        sender.close()
+        self._running[receiver] = (label, child, lookups)
+
+    def finish(self):
+        """Wait for every render. Call before the generator exits: a failed one raises here."""
+        while self._running:
+            self._reap()
+
+    @staticmethod
+    def _child(render, lookups, sender):
+        # The parent keeps using the inherited sockets, a query from here would corrupt them.
+        databaseConnector.CONNECTION_POOL = None
+        try:
+            render()
+        except BaseException:
+            traceback.print_exc()
+            raise SystemExit(1)
+        sender.send([lookup.unknown for lookup in lookups])
+
+    def _reap(self):
+        for receiver in multiprocessing.connection.wait(list(self._running)):
+            label, child, lookups = self._running.pop(receiver)
+            try:
+                unknown = receiver.recv()
+            except EOFError:
+                unknown = None
+            receiver.close()
+            child.join()
+            if unknown is None or child.exitcode:
+                raise RuntimeError(f"Rendering {label} failed (exit code {child.exitcode})")
+            # report_unknown_ids() runs in this process
+            for lookup, ids in zip(lookups, unknown):
+                lookup.unknown |= ids
 
 
 def make_jinja_env(template_dir, extensions=None):
@@ -330,10 +392,11 @@ def build_item_source_map(item_lookup, dungeon_lookup, raids_json):
 def generateDungeonNav(dungeons):
     dungeon_nav = []
     for d_id, d_data in dungeons.items():
+        icon = d_data.get("icon")
         dungeon_nav.append({
             "name": d_data["name"]["en_US"],
             "url": f"/dungeons/{d_data['slug']}",
-            "icon": d_data.get("icon", None),
+            "icon": commonUtils.dungeon_nav_icon(icon) if icon else None,
         })
     dungeon_nav.sort(key=lambda x: x["name"])
     return dungeon_nav

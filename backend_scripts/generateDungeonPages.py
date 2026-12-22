@@ -1064,16 +1064,15 @@ def main(template_path, output_dir, debug=False, target_dungeon=None, skip_previ
             item_total_runs = defaultdict(int)
             item_top_spec = {}  # item_id -> (spec_id str, runs)
             item_bonus_runs = defaultdict(lambda: defaultdict(int))
-            for spec_id in spec_lookup.keys():
-                try:
-                    spec_id_int = int(spec_id)
-                except (TypeError, ValueError):
-                    continue
-                # the spec's two reads below in one round trip
-                databaseConnector.prefetch(conn, cursor, [
-                    (databaseConnector.fetch_item_spec_usage, (current_season, spec_id_int)),
-                    (databaseConnector.fetch_item_bonus_usage, (current_season, spec_id_int)),
-                ])
+            # the two reads of each spec below
+            for spec_id in databaseConnector.prefetch_each(
+                conn, cursor, [s for s in spec_lookup if str(s).isdigit()],
+                lambda sid: [
+                    (databaseConnector.fetch_item_spec_usage, (current_season, int(sid))),
+                    (databaseConnector.fetch_item_bonus_usage, (current_season, int(sid))),
+                ],
+            ):
+                spec_id_int = int(spec_id)
                 rows = databaseConnector.fetch_item_spec_usage(conn, cursor, current_season, spec_id_int)
                 for row in rows or []:
                     # item_id is VARCHAR in global_aggregated_items, so normalise to
@@ -1160,6 +1159,16 @@ def main(template_path, output_dir, debug=False, target_dungeon=None, skip_previ
                 # Top routes were fetched in the thumbnail pre-pass above
                 top_routes = top_routes_by_dungeon.get(dungeon_id, [])
 
+                # Not the record runs: their live-scan fallback fires on the dry
+                # run's empty result, so prefetch() would always run that scan.
+                databaseConnector.prefetch(conn, cursor, [
+                    (databaseConnector.fetch_dungeon_fastest_top_levels_run, (dungeon_id, current_season)),
+                    (databaseConnector.fetch_dungeon_lust_timeline, (dungeon_id,)),
+                    (databaseConnector.fetch_dungeon_skip_rates, (dungeon_id, current_season)),
+                    (databaseConnector.fetch_dungeon_route_pull_lust, (dungeon_id,)),
+                    (databaseConnector.fetch_dungeon_route_encounters, (dungeon_id,)),
+                    (databaseConnector.fetch_dungeon_route_deaths, (dungeon_id,)),
+                ])
                 closest_call_run = parse_run_rows(databaseConnector.fetch_dungeon_closest_call_run(conn, cursor, dungeon_id, current_season))
                 shortest_run = parse_run_rows(databaseConnector.fetch_dungeon_shortest_run(conn, cursor, dungeon_id, current_season))
                 longest_run = parse_run_rows(databaseConnector.fetch_dungeon_longest_run(conn, cursor, dungeon_id, current_season))

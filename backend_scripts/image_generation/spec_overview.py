@@ -2,7 +2,7 @@
 best run) used for spec social posts and the spec pages' OG previews."""
 
 import os
-from contextlib import closing
+from contextlib import closing, nullcontext
 from datetime import datetime, timezone
 
 from PIL import Image, ImageDraw, ImageFont
@@ -85,6 +85,7 @@ def createSpecOverviewImg(
     embellishments=None,
     sockets=None,
     stat_info=None,
+    talent_overviews=None,
 ):
     """
     Creates and saves a spec overview image.
@@ -94,7 +95,9 @@ def createSpecOverviewImg(
     fetched here, so standalone callers (social posts) keep working unchanged.
     `hero_trees` is a list of {"tree_id", "count"} already filtered to the
     spec's own subtrees; `stat_info` is the (stat_priority, tertiary_priority,
-    health_priority) tuple from fetch_stat_info.
+    health_priority) tuple from fetch_stat_info; `talent_overviews` is the
+    (spec, class) pair of talent overview lists. A caller that passes all of them
+    needs no database connection, `highest` is then {} for a spec without runs.
     """
     spec_lookup = get_spec_lookup()
     class_lookup = get_class_lookup()
@@ -111,9 +114,13 @@ def createSpecOverviewImg(
     # upgrade distribution
     tiers = ["depleted", "1", "2", "3"]
     upgrade_counts = {tier: 0 for tier in tiers}
-    with closing(databaseConnector.get_connection()) as conn:
-        cursor = conn.cursor()
-        databaseConnector.configure_read_session(conn, cursor)
+    needs_db = any(given is None for given in (
+        spec_upgrade_counts, hero_trees, highest, missives, embellishments,
+        sockets, stat_info, talent_overviews))
+    with closing(databaseConnector.get_connection()) if needs_db else nullcontext() as conn:
+        if needs_db:
+            cursor = conn.cursor()
+            databaseConnector.configure_read_session(conn, cursor)
         if spec_upgrade_counts is None:
             spec_upgrade_counts = databaseConnector.fetch_spec_upgrade(
                 conn, cursor, spec_id
@@ -154,12 +161,12 @@ def createSpecOverviewImg(
         # runs (drawn natively into the Highest Key panel below)
         if highest is None:
             highest = get_run_data(False, spec_id, season)
-        spec_talent_overview = databaseConnector.fetch_spec_talent_overview(
-            conn, cursor, spec_id, season
-        )
-        class_talent_overview = databaseConnector.fetch_class_talent_overview(
-            conn, cursor, spec_id, season
-        )
+        if talent_overviews is None:
+            talent_overviews = (
+                databaseConnector.fetch_spec_talent_overview(conn, cursor, spec_id, season),
+                databaseConnector.fetch_class_talent_overview(conn, cursor, spec_id, season),
+            )
+        spec_talent_overview, class_talent_overview = talent_overviews
         if missives is None:
             missives = databaseConnector.fetch_missive_count(
                 conn, cursor, spec_id, season

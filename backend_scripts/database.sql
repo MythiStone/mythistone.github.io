@@ -1961,50 +1961,6 @@ BEGIN
   DROP TABLE Mythistone.aggregated_class_talent_old;
 END;
 
-CREATE DEFINER=`Test`@`%` PROCEDURE `Mythistone`.`sp_agg_completion_heatmap`()
-BEGIN
-  DECLARE v_min_run    INT UNSIGNED DEFAULT 1;
-  DECLARE v_max_run    INT UNSIGNED DEFAULT 0;
-  DECLARE v_cur        INT UNSIGNED DEFAULT 0;
-  DECLARE v_batch_size INT UNSIGNED DEFAULT 1000000; -- runs only, no joins
-
-  CALL sp_agg_session_setup();
-
-  SELECT COALESCE(MIN(run_id), 1),
-         COALESCE(MAX(run_id), 0)
-    INTO v_min_run, v_max_run
-  FROM Mythistone.runs;
-
-  DROP TABLE IF EXISTS Mythistone.aggregated_completion_heatmap_new, Mythistone.aggregated_completion_heatmap_old;
-  CREATE TABLE Mythistone.aggregated_completion_heatmap_new LIKE Mythistone.aggregated_completion_heatmap;
-
-  SET v_cur = v_min_run;
-
-  WHILE v_cur <= v_max_run DO
-
-    INSERT INTO Mythistone.aggregated_completion_heatmap_new
-      (season, region, day_of_week, hour_of_day, run_count)
-    SELECT
-      R.season,
-      R.region,
-      MOD(FLOOR(IF(R.`timestamp` > 100000000000, R.`timestamp` DIV 1000, R.`timestamp`) / 86400) + 4, 7) AS day_of_week,
-      MOD(FLOOR(IF(R.`timestamp` > 100000000000, R.`timestamp` DIV 1000, R.`timestamp`) / 3600), 24)     AS hour_of_day,
-      COUNT(*) AS run_count
-    FROM Mythistone.runs R
-    WHERE R.run_id BETWEEN v_cur AND (v_cur + v_batch_size - 1)
-    GROUP BY R.season, R.region, day_of_week, hour_of_day
-    ON DUPLICATE KEY UPDATE
-      run_count = run_count + VALUES(run_count);
-
-    SET v_cur = v_cur + v_batch_size;
-
-  END WHILE;
-
-  RENAME TABLE Mythistone.aggregated_completion_heatmap     TO Mythistone.aggregated_completion_heatmap_old,
-               Mythistone.aggregated_completion_heatmap_new TO Mythistone.aggregated_completion_heatmap;
-  DROP TABLE Mythistone.aggregated_completion_heatmap_old;
-END;
-
 CREATE DEFINER=`Test`@`%` PROCEDURE `Mythistone`.`sp_agg_consumables`()
 BEGIN
   -- Full rebuild of the trailing 28 days of collected run-details (raider.io /
@@ -2133,163 +2089,6 @@ BEGIN
   RENAME TABLE Mythistone.aggregated_npc_skip_rates     TO Mythistone.aggregated_npc_skip_rates_old,
                Mythistone.aggregated_npc_skip_rates_new TO Mythistone.aggregated_npc_skip_rates;
   DROP TABLE Mythistone.aggregated_npc_skip_rates_old;
-END;
-
-CREATE DEFINER=`Test`@`%` PROCEDURE `Mythistone`.`sp_agg_dungeon_comps`()
-BEGIN
-  DECLARE v_max_season  INT          DEFAULT 0;
-  DECLARE v_min_run     INT UNSIGNED DEFAULT 0;
-  DECLARE v_max_run     INT UNSIGNED DEFAULT 0;
-  DECLARE v_cur         INT UNSIGNED DEFAULT 0;
-  DECLARE v_batch_size  INT UNSIGNED DEFAULT 200000; -- tune: 200K runs × 5 members = ~1M rows/pass
-  DECLARE v_min_level   INT UNSIGNED DEFAULT 10;     -- matches sp_agg_dungeon_specs' global pass
-
-  CALL sp_agg_session_setup();
-
-  -- Full rebuild of the current season into a shadow table, then atomic swap.
-  -- Batching on run_id is safe because a comp group is scoped to a single run
-  -- and can never span a batch boundary; the ON DUPLICATE KEY UPDATE
-  -- accumulates the per-batch partial aggregates.
-
-  -- 1. Resolve current season
-  SELECT MAX(season) INTO v_max_season FROM Mythistone.runs;
-
-  -- 2. Find the run_id boundaries for this season
-  --    (NULL-safe: if no runs exist for the season, the WHILE never executes)
-  SELECT COALESCE(MIN(run_id), 1),
-         COALESCE(MAX(run_id), 0)
-    INTO v_min_run, v_max_run
-  FROM Mythistone.runs
-  WHERE season = v_max_season;
-
-  DROP TABLE IF EXISTS Mythistone.aggregated_dungeon_comps_new, Mythistone.aggregated_dungeon_comps_old;
-  CREATE TABLE Mythistone.aggregated_dungeon_comps_new LIKE Mythistone.aggregated_dungeon_comps;
-
-  SET v_cur = v_min_run;
-
-  WHILE v_cur <= v_max_run DO
-
-    INSERT LOW_PRIORITY INTO Mythistone.aggregated_dungeon_comps_new
-      (dungeon_id, season, keystone_level, comp, timed_runs, depleted_runs)
-    SELECT
-      c.dungeon_id,
-      c.season,
-      c.keystone_level,
-      c.comp,
-      SUM(c.timed)     AS timed_runs,
-      SUM(1 - c.timed) AS depleted_runs
-    FROM (
-      -- one row per run: the canonical comp string plus the run's outcome.
-      -- Ordering the spec_ids ascending is what makes `comp` canonical -- the
-      -- same five specs must always produce the same string, or GROUP BY comp
-      -- in the consumers would split them into several rows. Duplicate specs
-      -- are kept, so `comp` always holds exactly five elements (what
-      -- generateCompPage's len(specs) != 5 check and FIND_IN_SET expect).
-      SELECT
-        R.run_id,
-        R.dungeon_id,
-        R.season,
-        R.keystone_level,
-        (R.duration <= DD.upgrade_1_duration) AS timed,
-        GROUP_CONCAT(M.spec_id ORDER BY M.spec_id SEPARATOR ',') AS comp
-      FROM Mythistone.runs R
-        JOIN Mythistone.dungeon_data DD ON DD.dungeon_id = R.dungeon_id
-        JOIN Mythistone.run_members RM  ON RM.run_id     = R.run_id
-        JOIN Mythistone.members M       ON M.member      = RM.member
-      WHERE R.season = v_max_season
-        AND R.run_id BETWEEN v_cur AND (v_cur + v_batch_size - 1)
-        AND R.keystone_level >= v_min_level
-        AND M.spec_id IS NOT NULL
-      GROUP BY R.run_id, R.dungeon_id, R.season, R.keystone_level, timed
-      HAVING COUNT(*) = 5   -- drop runs whose members were only partially collected
-    ) c
-    GROUP BY c.dungeon_id, c.season, c.keystone_level, c.comp
-    ON DUPLICATE KEY UPDATE
-      timed_runs    = timed_runs    + VALUES(timed_runs),
-      depleted_runs = depleted_runs + VALUES(depleted_runs);
-
-    SET v_cur = v_cur + v_batch_size;
-
-  END WHILE;
-
-  -- lock-aware swap: fetch_all_comps scans this table for minutes during page
-  -- builds, so a stale reader holding a shared MDL is the expected case here.
-  CALL sp_swap_public_table('aggregated_dungeon_comps');
-END;
-
-CREATE DEFINER=`Test`@`%` PROCEDURE `Mythistone`.`sp_agg_dungeon_specs`()
-BEGIN
-  DECLARE v_min_run     INT UNSIGNED DEFAULT 0;
-  DECLARE v_max_run     INT UNSIGNED DEFAULT 0;
-  DECLARE v_cur         INT UNSIGNED DEFAULT 0;
-  DECLARE v_batch_size  INT UNSIGNED DEFAULT 200000;
-
-  CALL sp_agg_session_setup();
-
-  SELECT COALESCE(MIN(run_id), 1),
-         COALESCE(MAX(run_id), 0)
-    INTO v_min_run, v_max_run
-  FROM Mythistone.runs;
-
-  DROP TABLE IF EXISTS Mythistone.aggregated_dungeon_specs_new,        Mythistone.aggregated_dungeon_specs_old,
-                       Mythistone.aggregated_dungeon_global_specs_new, Mythistone.aggregated_dungeon_global_specs_old;
-  CREATE TABLE Mythistone.aggregated_dungeon_specs_new        LIKE Mythistone.aggregated_dungeon_specs;
-  CREATE TABLE Mythistone.aggregated_dungeon_global_specs_new LIKE Mythistone.aggregated_dungeon_global_specs;
-
-  SET v_cur = v_min_run;
-
-  WHILE v_cur <= v_max_run DO
-
-    -- per-dungeon table: keys >= 12 (matches the old event's final rebuild)
-    INSERT INTO Mythistone.aggregated_dungeon_specs_new
-      (dungeon_id, season, spec_id, run_count, max_keystone_level, timed_runs, depleted_runs)
-    SELECT
-      R.dungeon_id,
-      R.season,
-      M.spec_id,
-      COUNT(*) AS run_count,
-      MAX(R.keystone_level) AS max_keystone_level,
-      SUM(CASE WHEN R.duration <= DD.upgrade_1_duration THEN 1 ELSE 0 END) AS timed_runs,
-      SUM(CASE WHEN R.duration <= DD.upgrade_1_duration THEN 0 ELSE 1 END) AS depleted_runs
-    FROM Mythistone.runs R
-    JOIN Mythistone.dungeon_data DD ON DD.dungeon_id = R.dungeon_id
-    JOIN Mythistone.run_members RM ON R.run_id = RM.run_id
-    JOIN Mythistone.members M ON RM.member = M.member
-    WHERE R.keystone_level >= 12
-      AND R.run_id BETWEEN v_cur AND (v_cur + v_batch_size - 1)
-    GROUP BY R.dungeon_id, R.season, M.spec_id
-    ON DUPLICATE KEY UPDATE
-      run_count          = run_count + VALUES(run_count),
-      max_keystone_level = GREATEST(max_keystone_level, VALUES(max_keystone_level)),
-      timed_runs         = timed_runs + VALUES(timed_runs),
-      depleted_runs      = depleted_runs + VALUES(depleted_runs);
-
-    -- global denominators: keys >= 10 (matches the old event's first pass,
-    -- whose per-dungeon sums fed the global table)
-    INSERT INTO Mythistone.aggregated_dungeon_global_specs_new
-      (season, spec_id, run_count)
-    SELECT
-      R.season, M.spec_id, COUNT(*) AS run_count
-    FROM Mythistone.runs R
-    JOIN Mythistone.run_members RM ON R.run_id = RM.run_id
-    JOIN Mythistone.members M ON RM.member = M.member
-    WHERE R.keystone_level >= 10
-      AND R.run_id BETWEEN v_cur AND (v_cur + v_batch_size - 1)
-    GROUP BY R.season, M.spec_id
-    ON DUPLICATE KEY UPDATE
-      run_count = run_count + VALUES(run_count);
-
-    SET v_cur = v_cur + v_batch_size;
-
-  END WHILE;
-
-  RENAME TABLE
-    Mythistone.aggregated_dungeon_specs            TO Mythistone.aggregated_dungeon_specs_old,
-    Mythistone.aggregated_dungeon_specs_new        TO Mythistone.aggregated_dungeon_specs,
-    Mythistone.aggregated_dungeon_global_specs     TO Mythistone.aggregated_dungeon_global_specs_old,
-    Mythistone.aggregated_dungeon_global_specs_new TO Mythistone.aggregated_dungeon_global_specs;
-  DROP TABLE Mythistone.aggregated_dungeon_specs_old,
-             Mythistone.aggregated_dungeon_global_specs_old;
 END;
 
 CREATE DEFINER=`Test`@`%` PROCEDURE `Mythistone`.`sp_agg_embellishments`()
@@ -3003,63 +2802,6 @@ BEGIN
   DROP TABLE Mythistone.aggregated_hero_talent_old;
 END;
 
-CREATE DEFINER=`Test`@`%` PROCEDURE `Mythistone`.`sp_agg_key_throughput`()
-BEGIN
-  DECLARE v_max_season  INT          DEFAULT 0;
-  DECLARE v_min_run     INT UNSIGNED DEFAULT 0;
-  DECLARE v_max_run     INT UNSIGNED DEFAULT 0;
-  DECLARE v_cur         INT UNSIGNED DEFAULT 0;
-  DECLARE v_batch_size  INT UNSIGNED DEFAULT 200000; -- run_ids per pass
-
-  CALL sp_agg_session_setup();
-
-  -- 1. Resolve current season
-  SELECT MAX(season) INTO v_max_season FROM Mythistone.runs;
-
-  -- 2. Find the run_id boundaries for this season
-  SELECT COALESCE(MIN(run_id), 1),
-         COALESCE(MAX(run_id), 0)
-    INTO v_min_run, v_max_run
-  FROM Mythistone.runs
-  WHERE season = v_max_season;
-
-  DROP TABLE IF EXISTS Mythistone.aggregated_key_throughput_new, Mythistone.aggregated_key_throughput_old;
-  CREATE TABLE Mythistone.aggregated_key_throughput_new LIKE Mythistone.aggregated_key_throughput;
-
-  SET v_cur = v_min_run;
-
-  WHILE v_cur <= v_max_run DO
-
-    INSERT INTO Mythistone.aggregated_key_throughput_new
-      (season, region, period_id, run_count, max_ts)
-    SELECT
-      R.season,
-      R.region,
-      SP.period_id,
-      COUNT(*)         AS run_count,
-      MAX(R.timestamp) AS max_ts
-    FROM Mythistone.runs R
-    JOIN Mythistone.season_periods SP
-      ON SP.region = R.region
-     AND SP.season = R.season
-     AND R.timestamp >= SP.start_timestamp
-     AND R.timestamp <  SP.end_timestamp
-    WHERE R.season = v_max_season
-      AND R.run_id BETWEEN v_cur AND (v_cur + v_batch_size - 1)
-    GROUP BY R.season, R.region, SP.period_id
-    ON DUPLICATE KEY UPDATE
-      run_count = run_count + VALUES(run_count),
-      max_ts    = GREATEST(max_ts, VALUES(max_ts));
-
-    SET v_cur = v_cur + v_batch_size;
-
-  END WHILE;
-
-  RENAME TABLE Mythistone.aggregated_key_throughput     TO Mythistone.aggregated_key_throughput_old,
-               Mythistone.aggregated_key_throughput_new TO Mythistone.aggregated_key_throughput;
-  DROP TABLE Mythistone.aggregated_key_throughput_old;
-END;
-
 CREATE DEFINER=`Test`@`%` PROCEDURE `Mythistone`.`sp_agg_loadout_data`()
 BEGIN
   CALL sp_agg_session_setup();
@@ -3176,179 +2918,382 @@ BEGIN
   DROP TABLE Mythistone.aggregated_missives_old;
 END;
 
-CREATE DEFINER=`Test`@`%` PROCEDURE `Mythistone`.`sp_agg_record_runs`()
+CREATE DEFINER=`Test`@`%` PROCEDURE `Mythistone`.`sp_agg_season_members`()
 BEGIN
-  -- Picks the season's record runs ('longest' = greatest duration, 'highest' =
-  -- top key level, then most time left on the timer) so page builds and the bot
-  -- resolve them by run_id instead of sorting the whole season. runs has no index
-  -- on either ordering, so each batch is a primary-key range and the batch winner
-  -- is compared against the running best. Ties keep the smallest run_id.
-  --
-  -- The same pass picks each dungeon's record runs for
-  -- aggregated_dungeon_record_runs. Every batch adds its winner per dungeon and
-  -- record to tmp_dungeon_record_runs with the sort keys normalised so that
-  -- smaller is better, and the final pick sorts those few hundred candidates.
-  -- The orderings mirror the FETCH_DUNGEON_*_RUN_SQL live scans in
-  -- databaseConnector.py, which stay as the readers' fallback.
+  -- Every season-wide aggregate over runs and their members in one walk over the
+  -- run_ids: aggregated_spec, aggregated_dungeon_comps, aggregated_dungeon_specs and
+  -- aggregated_dungeon_global_specs. The member rows are what the disk has to deliver, so
+  -- both joins of a batch run back to back, the second on pages the first just read.
+  -- Batching on run_id is safe because every group counts whole runs, so the per-batch
+  -- partial aggregates add up.
+  -- sp_agg_season_runs is the same for the aggregates that need no members.
   DECLARE v_max_season  INT          DEFAULT 0;
   DECLARE v_min_run     INT UNSIGNED DEFAULT 0;
   DECLARE v_max_run     INT UNSIGNED DEFAULT 0;
   DECLARE v_cur         INT UNSIGNED DEFAULT 0;
-  DECLARE v_batch_size  INT UNSIGNED DEFAULT 200000; -- run_ids per pass
-  DECLARE v_run         INT UNSIGNED DEFAULT NULL;
-  DECLARE v_level       INT UNSIGNED DEFAULT NULL;
-  DECLARE v_metric      BIGINT       DEFAULT NULL;
-  DECLARE v_long_run    INT UNSIGNED DEFAULT NULL;
-  DECLARE v_long_dur    BIGINT       DEFAULT NULL;
-  DECLARE v_high_run    INT UNSIGNED DEFAULT NULL;
-  DECLARE v_high_level  INT UNSIGNED DEFAULT NULL;
-  DECLARE v_high_left   BIGINT       DEFAULT NULL;
+  DECLARE v_batch_size  INT UNSIGNED DEFAULT 200000; -- tune: 200K runs × 5 members = ~1M rows/pass
 
   CALL sp_agg_session_setup();
 
-  -- 1. Resolve current season
-  SELECT MAX(season) INTO v_max_season FROM Mythistone.runs;
+  SELECT MAX(season), COALESCE(MIN(run_id), 1), COALESCE(MAX(run_id), 0)
+    INTO v_max_season, v_min_run, v_max_run
+  FROM Mythistone.runs;
 
-  -- 2. Find the run_id boundaries for this season
-  SELECT COALESCE(MIN(run_id), 1),
-         COALESCE(MAX(run_id), 0)
-    INTO v_min_run, v_max_run
-  FROM Mythistone.runs
-  WHERE season = v_max_season;
+  DROP TABLE IF EXISTS Mythistone.aggregated_spec_new,                 Mythistone.aggregated_spec_old,
+                       Mythistone.aggregated_dungeon_comps_new,        Mythistone.aggregated_dungeon_comps_old,
+                       Mythistone.aggregated_dungeon_specs_new,        Mythistone.aggregated_dungeon_specs_old,
+                       Mythistone.aggregated_dungeon_global_specs_new, Mythistone.aggregated_dungeon_global_specs_old;
+  CREATE TABLE Mythistone.aggregated_spec_new                 LIKE Mythistone.aggregated_spec;
+  CREATE TABLE Mythistone.aggregated_dungeon_comps_new        LIKE Mythistone.aggregated_dungeon_comps;
+  CREATE TABLE Mythistone.aggregated_dungeon_specs_new        LIKE Mythistone.aggregated_dungeon_specs;
+  CREATE TABLE Mythistone.aggregated_dungeon_global_specs_new LIKE Mythistone.aggregated_dungeon_global_specs;
+
+  -- One batch counted per spec. upgrades: 3, 2 or 1 for a timed run, 0 for a depleted
+  -- one. member_count counts a spec twice when a run has it twice, run_count once.
+  DROP TEMPORARY TABLE IF EXISTS tmp_season_specs;
+  CREATE TEMPORARY TABLE tmp_season_specs (
+    dungeon_id     VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL,
+    season         INT             NOT NULL,
+    keystone_level INT UNSIGNED    NOT NULL,
+    upgrades       TINYINT         NOT NULL,
+    spec_id        INT             NOT NULL,
+    hero_talent_id INT             NOT NULL,
+    member_count   BIGINT UNSIGNED NOT NULL,
+    run_count      BIGINT UNSIGNED NOT NULL
+  ) ENGINE=InnoDB;
 
   SET v_cur = v_min_run;
 
-  DROP TEMPORARY TABLE IF EXISTS tmp_dungeon_record_runs;
-  CREATE TEMPORARY TABLE tmp_dungeon_record_runs (
-    dungeon_id VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL,
-    record     VARCHAR(20)  NOT NULL,
-    run_id     INT UNSIGNED NOT NULL,
-    sort_1     BIGINT       NOT NULL,
-    sort_2     BIGINT       NOT NULL
-  ) ENGINE=InnoDB;
-
   WHILE v_cur <= v_max_run DO
 
-    INSERT INTO tmp_dungeon_record_runs (dungeon_id, record, run_id, sort_1, sort_2)
-    SELECT dungeon_id, 'shortest', run_id, duration, 0
-    FROM (
-      SELECT R.dungeon_id, R.run_id, R.duration,
-             ROW_NUMBER() OVER (PARTITION BY R.dungeon_id ORDER BY R.duration ASC, R.run_id ASC) AS rn
-      FROM Mythistone.runs R
-      WHERE R.season = v_max_season
-        AND R.run_id BETWEEN v_cur AND (v_cur + v_batch_size - 1)
-        AND R.duration > 0
-    ) w
-    WHERE rn = 1;
-
-    INSERT INTO tmp_dungeon_record_runs (dungeon_id, record, run_id, sort_1, sort_2)
-    SELECT dungeon_id, 'longest', run_id, -CAST(duration AS SIGNED), 0
-    FROM (
-      SELECT R.dungeon_id, R.run_id, R.duration,
-             ROW_NUMBER() OVER (PARTITION BY R.dungeon_id ORDER BY R.duration DESC, R.run_id ASC) AS rn
-      FROM Mythistone.runs R
-      WHERE R.season = v_max_season
-        AND R.run_id BETWEEN v_cur AND (v_cur + v_batch_size - 1)
-    ) w
-    WHERE rn = 1;
-
-    INSERT INTO tmp_dungeon_record_runs (dungeon_id, record, run_id, sort_1, sort_2)
-    SELECT dungeon_id, 'highest', run_id, -CAST(keystone_level AS SIGNED), duration
-    FROM (
-      SELECT R.dungeon_id, R.run_id, R.keystone_level, R.duration,
-             ROW_NUMBER() OVER (PARTITION BY R.dungeon_id
-                                ORDER BY R.keystone_level DESC, R.duration ASC, R.run_id ASC) AS rn
-      FROM Mythistone.runs R
-      WHERE R.season = v_max_season
-        AND R.run_id BETWEEN v_cur AND (v_cur + v_batch_size - 1)
-    ) w
-    WHERE rn = 1;
-
-    -- closest call: the timed run with the least time left on the timer
-    INSERT INTO tmp_dungeon_record_runs (dungeon_id, record, run_id, sort_1, sort_2)
-    SELECT dungeon_id, 'closest', run_id, time_left, 0
-    FROM (
-      SELECT R.dungeon_id, R.run_id,
-             CAST(DD.upgrade_1_duration AS SIGNED) - CAST(R.duration AS SIGNED) AS time_left,
-             ROW_NUMBER() OVER (PARTITION BY R.dungeon_id
-                                ORDER BY (CAST(DD.upgrade_1_duration AS SIGNED) - CAST(R.duration AS SIGNED)) ASC,
-                                         R.run_id ASC) AS rn
-      FROM Mythistone.runs R
+    TRUNCATE TABLE tmp_season_specs;
+    INSERT INTO tmp_season_specs
+      (dungeon_id, season, keystone_level, upgrades, spec_id, hero_talent_id, member_count, run_count)
+    SELECT
+      R.dungeon_id,
+      R.season,
+      R.keystone_level,
+      CASE
+        WHEN R.duration <= DD.upgrade_3_duration THEN 3
+        WHEN R.duration <= DD.upgrade_2_duration THEN 2
+        WHEN R.duration <= DD.upgrade_1_duration THEN 1
+        ELSE 0
+      END                           AS upgrades,
+      M.spec_id,
+      COALESCE(M.hero_talent_id, 0) AS hero_talent,
+      COUNT(*),
+      COUNT(DISTINCT R.run_id)
+    FROM Mythistone.runs R
       JOIN Mythistone.dungeon_data DD ON DD.dungeon_id = R.dungeon_id
+      JOIN Mythistone.run_members RM  ON RM.run_id     = R.run_id
+      JOIN Mythistone.members M       ON M.member      = RM.member
+    WHERE R.run_id BETWEEN v_cur AND (v_cur + v_batch_size - 1)
+    GROUP BY R.dungeon_id, R.season, R.keystone_level, upgrades, M.spec_id, hero_talent;
+
+    INSERT INTO Mythistone.aggregated_spec_new
+      (spec_id, keystone_level, upgrade_tier, run_count, hero_talent_id)
+    SELECT
+      T.spec_id,
+      T.keystone_level,
+      IF(T.upgrades = 0, 'depleted', T.upgrades) AS upgrade_tier,
+      SUM(T.run_count)                           AS run_count,
+      T.hero_talent_id
+    FROM tmp_season_specs T
+    WHERE T.season = v_max_season
+    GROUP BY T.spec_id, T.keystone_level, upgrade_tier, T.hero_talent_id
+    ON DUPLICATE KEY UPDATE
+      run_count = Mythistone.aggregated_spec_new.run_count + VALUES(run_count);
+
+    INSERT INTO Mythistone.aggregated_dungeon_comps_new
+      (dungeon_id, season, keystone_level, comp, timed_runs, depleted_runs)
+    SELECT
+      c.dungeon_id,
+      c.season,
+      c.keystone_level,
+      c.comp,
+      SUM(c.timed)     AS timed_runs,
+      SUM(1 - c.timed) AS depleted_runs
+    FROM (
+      -- one row per run: the canonical comp string plus the run's outcome.
+      -- Ordering the spec_ids ascending is what makes `comp` canonical -- the
+      -- same five specs must always produce the same string, or GROUP BY comp
+      -- in the consumers would split them into several rows. Duplicate specs
+      -- are kept, so `comp` always holds exactly five elements (what
+      -- generateCompPage's len(specs) != 5 check and FIND_IN_SET expect).
+      SELECT
+        R.dungeon_id,
+        R.season,
+        R.keystone_level,
+        (R.duration <= DD.upgrade_1_duration) AS timed,
+        GROUP_CONCAT(M.spec_id ORDER BY M.spec_id SEPARATOR ',') AS comp
+      FROM Mythistone.runs R
+        JOIN Mythistone.dungeon_data DD ON DD.dungeon_id = R.dungeon_id
+        JOIN Mythistone.run_members RM  ON RM.run_id     = R.run_id
+        JOIN Mythistone.members M       ON M.member      = RM.member
       WHERE R.season = v_max_season
         AND R.run_id BETWEEN v_cur AND (v_cur + v_batch_size - 1)
-        AND R.duration > 0
-        AND R.duration <= DD.upgrade_1_duration
-    ) w
-    WHERE rn = 1;
+        AND R.keystone_level >= 10 -- as in the global pass below
+      GROUP BY R.run_id, R.dungeon_id, R.season, R.keystone_level, timed
+      HAVING COUNT(*) = 5   -- drop runs whose members were only partially collected
+    ) c
+    GROUP BY c.dungeon_id, c.season, c.keystone_level, c.comp
+    ON DUPLICATE KEY UPDATE
+      timed_runs    = timed_runs    + VALUES(timed_runs),
+      depleted_runs = depleted_runs + VALUES(depleted_runs);
 
-    -- an empty batch leaves the INTO targets untouched, hence the reset
-    SET v_run = NULL;
-    SELECT R.run_id, R.duration
-      INTO v_run, v_metric
-    FROM Mythistone.runs R
-    WHERE R.season = v_max_season
-      AND R.run_id BETWEEN v_cur AND (v_cur + v_batch_size - 1)
-    ORDER BY R.duration DESC, R.run_id ASC
-    LIMIT 1;
+    INSERT INTO Mythistone.aggregated_dungeon_specs_new
+      (dungeon_id, season, spec_id, run_count, max_keystone_level, timed_runs, depleted_runs)
+    SELECT
+      T.dungeon_id,
+      T.season,
+      T.spec_id,
+      SUM(T.member_count)   AS run_count,
+      MAX(T.keystone_level) AS max_keystone_level,
+      SUM(IF(T.upgrades > 0, T.member_count, 0)) AS timed_runs,
+      SUM(IF(T.upgrades = 0, T.member_count, 0)) AS depleted_runs
+    FROM tmp_season_specs T
+    WHERE T.keystone_level >= 12
+    GROUP BY T.dungeon_id, T.season, T.spec_id
+    ON DUPLICATE KEY UPDATE
+      run_count          = Mythistone.aggregated_dungeon_specs_new.run_count + VALUES(run_count),
+      max_keystone_level = GREATEST(max_keystone_level, VALUES(max_keystone_level)),
+      timed_runs         = timed_runs + VALUES(timed_runs),
+      depleted_runs      = depleted_runs + VALUES(depleted_runs);
 
-    IF v_run IS NOT NULL AND (v_long_run IS NULL OR v_metric > v_long_dur) THEN
-      SET v_long_run = v_run, v_long_dur = v_metric;
-    END IF;
-
-    -- CAST to SIGNED because duration is unsigned; over-time runs would underflow
-    SET v_run = NULL;
-    SELECT R.run_id, R.keystone_level,
-           CAST(DD.upgrade_1_duration AS SIGNED) - CAST(R.duration AS SIGNED)
-      INTO v_run, v_level, v_metric
-    FROM Mythistone.runs R
-    JOIN Mythistone.dungeon_data DD ON DD.dungeon_id = R.dungeon_id
-    WHERE R.season = v_max_season
-      AND R.run_id BETWEEN v_cur AND (v_cur + v_batch_size - 1)
-    ORDER BY R.keystone_level DESC,
-             (CAST(DD.upgrade_1_duration AS SIGNED) - CAST(R.duration AS SIGNED)) DESC,
-             R.run_id ASC
-    LIMIT 1;
-
-    IF v_run IS NOT NULL AND (v_high_run IS NULL
-        OR v_level > v_high_level
-        OR (v_level = v_high_level AND v_metric > v_high_left)) THEN
-      SET v_high_run = v_run, v_high_level = v_level, v_high_left = v_metric;
-    END IF;
+    -- global denominators: keys >= 10
+    INSERT INTO Mythistone.aggregated_dungeon_global_specs_new
+      (season, spec_id, run_count)
+    SELECT T.season, T.spec_id, SUM(T.member_count) AS run_count
+    FROM tmp_season_specs T
+    WHERE T.keystone_level >= 10
+    GROUP BY T.season, T.spec_id
+    ON DUPLICATE KEY UPDATE
+      run_count = Mythistone.aggregated_dungeon_global_specs_new.run_count + VALUES(run_count);
 
     SET v_cur = v_cur + v_batch_size;
 
   END WHILE;
 
-  DROP TABLE IF EXISTS Mythistone.aggregated_record_runs_new, Mythistone.aggregated_record_runs_old;
-  CREATE TABLE Mythistone.aggregated_record_runs_new LIKE Mythistone.aggregated_record_runs;
+  DROP TEMPORARY TABLE IF EXISTS tmp_season_specs;
 
-  IF v_long_run IS NOT NULL THEN
-    INSERT INTO Mythistone.aggregated_record_runs_new (season, record, run_id)
-    VALUES (v_max_season, 'longest', v_long_run);
-  END IF;
-  IF v_high_run IS NOT NULL THEN
-    INSERT INTO Mythistone.aggregated_record_runs_new (season, record, run_id)
-    VALUES (v_max_season, 'highest', v_high_run);
-  END IF;
+  CALL sp_swap_public_table('aggregated_spec');
+  -- fetch_all_comps scans this table for minutes during page builds, so a stale
+  -- reader holding a shared MDL is the expected case here.
+  CALL sp_swap_public_table('aggregated_dungeon_comps');
+  CALL sp_swap_public_table('aggregated_dungeon_specs');
+  CALL sp_swap_public_table('aggregated_dungeon_global_specs');
+END;
 
-  CALL sp_swap_public_table('aggregated_record_runs');
+CREATE DEFINER=`Test`@`%` PROCEDURE `Mythistone`.`sp_agg_season_runs`()
+BEGIN
+  -- Every season-wide aggregate over runs alone, in one walk over the run_ids:
+  -- aggregated_runs_per_dungeon_per_level, aggregated_runs_per_period_per_day,
+  -- aggregated_key_throughput, aggregated_completion_heatmap, aggregated_record_runs
+  -- and aggregated_dungeon_record_runs.
+  --
+  -- Record runs: 'longest' is the greatest duration, 'highest' the top key level, then
+  -- most time left on the timer. Page builds and the bot resolve them by run_id instead
+  -- of sorting the whole season. The orderings mirror the FETCH_DUNGEON_*_RUN_SQL live
+  -- scans in databaseConnector.py, which stay as the readers' fallback. Each record is
+  -- the smallest sort_key of its dungeon: the ordering columns and then run_id (the last
+  -- 10 digits, so ties keep the smallest run_id) packed into one number.
+  DECLARE v_max_season  INT          DEFAULT 0;
+  DECLARE v_min_run     INT UNSIGNED DEFAULT 0;
+  DECLARE v_max_run     INT UNSIGNED DEFAULT 0;
+  DECLARE v_cur         INT UNSIGNED DEFAULT 0;
+  DECLARE v_batch_size  INT UNSIGNED DEFAULT 200000; -- run_ids per pass
 
-  DROP TABLE IF EXISTS Mythistone.aggregated_dungeon_record_runs_new, Mythistone.aggregated_dungeon_record_runs_old;
-  CREATE TABLE Mythistone.aggregated_dungeon_record_runs_new LIKE Mythistone.aggregated_dungeon_record_runs;
+  CALL sp_agg_session_setup();
+
+  SELECT MAX(season), COALESCE(MIN(run_id), 1), COALESCE(MAX(run_id), 0)
+    INTO v_max_season, v_min_run, v_max_run
+  FROM Mythistone.runs;
+
+  DROP TABLE IF EXISTS Mythistone.aggregated_runs_per_dungeon_per_level_new, Mythistone.aggregated_runs_per_dungeon_per_level_old,
+                       Mythistone.aggregated_runs_per_period_per_day_new,    Mythistone.aggregated_runs_per_period_per_day_old,
+                       Mythistone.aggregated_key_throughput_new,             Mythistone.aggregated_key_throughput_old,
+                       Mythistone.aggregated_completion_heatmap_new,         Mythistone.aggregated_completion_heatmap_old,
+                       Mythistone.aggregated_record_runs_new,                Mythistone.aggregated_record_runs_old,
+                       Mythistone.aggregated_dungeon_record_runs_new,        Mythistone.aggregated_dungeon_record_runs_old;
+  CREATE TABLE Mythistone.aggregated_runs_per_dungeon_per_level_new LIKE Mythistone.aggregated_runs_per_dungeon_per_level;
+  CREATE TABLE Mythistone.aggregated_runs_per_period_per_day_new    LIKE Mythistone.aggregated_runs_per_period_per_day;
+  CREATE TABLE Mythistone.aggregated_key_throughput_new             LIKE Mythistone.aggregated_key_throughput;
+  CREATE TABLE Mythistone.aggregated_completion_heatmap_new         LIKE Mythistone.aggregated_completion_heatmap;
+  CREATE TABLE Mythistone.aggregated_record_runs_new                LIKE Mythistone.aggregated_record_runs;
+  CREATE TABLE Mythistone.aggregated_dungeon_record_runs_new        LIKE Mythistone.aggregated_dungeon_record_runs;
+
+  DROP TEMPORARY TABLE IF EXISTS tmp_period_days, tmp_batch_records, tmp_dungeon_records;
+  CREATE TEMPORARY TABLE tmp_period_days LIKE Mythistone.aggregated_runs_per_period_per_day;
+  ALTER TABLE tmp_period_days ADD COLUMN max_ts BIGINT UNSIGNED NOT NULL;
+  CREATE TEMPORARY TABLE tmp_batch_records (
+    dungeon_id VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL PRIMARY KEY,
+    shortest   DECIMAL(40,0),
+    longest    DECIMAL(40,0),
+    highest    DECIMAL(40,0),
+    closest    DECIMAL(40,0)
+  ) ENGINE=InnoDB;
+  CREATE TEMPORARY TABLE tmp_dungeon_records LIKE tmp_batch_records;
+
+  SET v_cur = v_min_run;
+
+  WHILE v_cur <= v_max_run DO
+
+    INSERT INTO Mythistone.aggregated_runs_per_dungeon_per_level_new
+      (season, dungeon_id, keystone_level, tier_3, tier_2, tier_1, depleted, total_runs)
+    SELECT
+      R.season,
+      R.dungeon_id,
+      R.keystone_level,
+      SUM(R.duration <= DD.upgrade_3_duration) AS tier_3,
+      SUM(R.duration <= DD.upgrade_2_duration AND R.duration > DD.upgrade_3_duration) AS tier_2,
+      SUM(R.duration <= DD.upgrade_1_duration AND R.duration > DD.upgrade_2_duration) AS tier_1,
+      SUM(R.duration > DD.upgrade_1_duration)  AS depleted,
+      COUNT(*) AS total_runs
+    FROM Mythistone.runs R
+    JOIN Mythistone.dungeon_data DD ON DD.dungeon_id = R.dungeon_id
+    WHERE R.season = v_max_season
+      AND R.run_id BETWEEN v_cur AND (v_cur + v_batch_size - 1)
+    GROUP BY R.season, R.dungeon_id, R.keystone_level
+    ON DUPLICATE KEY UPDATE
+      tier_3     = tier_3     + VALUES(tier_3),
+      tier_2     = tier_2     + VALUES(tier_2),
+      tier_1     = tier_1     + VALUES(tier_1),
+      depleted   = depleted   + VALUES(depleted),
+      total_runs = total_runs + VALUES(total_runs);
+
+    -- Runs per (region, reset period, day of that region's week, dungeon), split by
+    -- upgrade tier: one rollup for every dashboard read that would otherwise range-join
+    -- the whole runs table against season_periods at page-build time.
+    TRUNCATE TABLE tmp_period_days;
+    INSERT INTO tmp_period_days
+      (season, region, period_id, day_in_week, dungeon_id, tier_3, tier_2, tier_1, depleted, total_runs, max_ts)
+    SELECT
+      R.season,
+      R.region,
+      SP.period_id,
+      LEAST(GREATEST(FLOOR((R.timestamp - SP.start_timestamp) / 86400000) + 1, 1), 7) AS day_in_week,
+      R.dungeon_id,
+      SUM(R.duration <= DD.upgrade_3_duration) AS tier_3,
+      SUM(R.duration <= DD.upgrade_2_duration AND R.duration > DD.upgrade_3_duration) AS tier_2,
+      SUM(R.duration <= DD.upgrade_1_duration AND R.duration > DD.upgrade_2_duration) AS tier_1,
+      SUM(R.duration > DD.upgrade_1_duration)  AS depleted,
+      COUNT(*)         AS total_runs,
+      MAX(R.timestamp) AS max_ts
+    FROM Mythistone.runs R
+    JOIN Mythistone.season_periods SP
+      ON SP.region = R.region
+     AND SP.season = R.season
+     AND R.timestamp >= SP.start_timestamp
+     AND R.timestamp <  SP.end_timestamp
+    JOIN Mythistone.dungeon_data DD ON DD.dungeon_id = R.dungeon_id
+    WHERE R.season = v_max_season
+      AND R.run_id BETWEEN v_cur AND (v_cur + v_batch_size - 1)
+    GROUP BY R.season, R.region, SP.period_id, day_in_week, R.dungeon_id;
+
+    INSERT INTO Mythistone.aggregated_runs_per_period_per_day_new
+      (season, region, period_id, day_in_week, dungeon_id, tier_3, tier_2, tier_1, depleted, total_runs)
+    SELECT P.season, P.region, P.period_id, P.day_in_week, P.dungeon_id,
+           P.tier_3, P.tier_2, P.tier_1, P.depleted, P.total_runs
+    FROM tmp_period_days P
+    ON DUPLICATE KEY UPDATE
+      tier_3     = Mythistone.aggregated_runs_per_period_per_day_new.tier_3     + VALUES(tier_3),
+      tier_2     = Mythistone.aggregated_runs_per_period_per_day_new.tier_2     + VALUES(tier_2),
+      tier_1     = Mythistone.aggregated_runs_per_period_per_day_new.tier_1     + VALUES(tier_1),
+      depleted   = Mythistone.aggregated_runs_per_period_per_day_new.depleted   + VALUES(depleted),
+      total_runs = Mythistone.aggregated_runs_per_period_per_day_new.total_runs + VALUES(total_runs);
+
+    INSERT INTO Mythistone.aggregated_key_throughput_new
+      (season, region, period_id, run_count, max_ts)
+    SELECT P.season, P.region, P.period_id, SUM(P.total_runs), MAX(P.max_ts)
+    FROM tmp_period_days P
+    GROUP BY P.season, P.region, P.period_id
+    ON DUPLICATE KEY UPDATE
+      run_count = Mythistone.aggregated_key_throughput_new.run_count + VALUES(run_count),
+      max_ts    = GREATEST(Mythistone.aggregated_key_throughput_new.max_ts, VALUES(max_ts));
+
+    INSERT INTO Mythistone.aggregated_completion_heatmap_new
+      (season, region, day_of_week, hour_of_day, run_count)
+    SELECT
+      R.season,
+      R.region,
+      MOD(FLOOR(IF(R.`timestamp` > 100000000000, R.`timestamp` DIV 1000, R.`timestamp`) / 86400) + 4, 7) AS day_of_week,
+      MOD(FLOOR(IF(R.`timestamp` > 100000000000, R.`timestamp` DIV 1000, R.`timestamp`) / 3600), 24)     AS hour_of_day,
+      COUNT(*) AS run_count
+    FROM Mythistone.runs R
+    WHERE R.run_id BETWEEN v_cur AND (v_cur + v_batch_size - 1)
+    GROUP BY R.season, R.region, day_of_week, hour_of_day
+    ON DUPLICATE KEY UPDATE
+      run_count = run_count + VALUES(run_count);
+
+    -- closest: the timed run with the least time left on the timer
+    TRUNCATE TABLE tmp_batch_records;
+    INSERT INTO tmp_batch_records (dungeon_id, shortest, longest, highest, closest)
+    SELECT
+      R.dungeon_id,
+      MIN(IF(R.duration > 0, R.duration * CAST(10000000000 AS DECIMAL(20,0)) + R.run_id, NULL)),
+      MIN((4294967295 - R.duration) * CAST(10000000000 AS DECIMAL(20,0)) + R.run_id),
+      MIN((4294967295 - R.keystone_level) * CAST(100000000000000000000 AS DECIMAL(30,0))
+          + R.duration * CAST(10000000000 AS DECIMAL(20,0)) + R.run_id),
+      MIN(IF(R.duration > 0 AND R.duration <= DD.upgrade_1_duration,
+             (DD.upgrade_1_duration - R.duration) * CAST(10000000000 AS DECIMAL(20,0)) + R.run_id, NULL))
+    FROM Mythistone.runs R
+    JOIN Mythistone.dungeon_data DD ON DD.dungeon_id = R.dungeon_id
+    WHERE R.season = v_max_season
+      AND R.run_id BETWEEN v_cur AND (v_cur + v_batch_size - 1)
+    GROUP BY R.dungeon_id;
+
+    -- LEAST is NULL when either side is, hence the COALESCE to the other side
+    INSERT INTO tmp_dungeon_records (dungeon_id, shortest, longest, highest, closest)
+    SELECT B.dungeon_id, B.shortest, B.longest, B.highest, B.closest
+    FROM tmp_batch_records B
+    ON DUPLICATE KEY UPDATE
+      shortest = COALESCE(LEAST(tmp_dungeon_records.shortest, B.shortest), tmp_dungeon_records.shortest, B.shortest),
+      longest  = LEAST(tmp_dungeon_records.longest, B.longest),
+      highest  = LEAST(tmp_dungeon_records.highest, B.highest),
+      closest  = COALESCE(LEAST(tmp_dungeon_records.closest, B.closest), tmp_dungeon_records.closest, B.closest);
+
+    SET v_cur = v_cur + v_batch_size;
+
+  END WHILE;
 
   INSERT INTO Mythistone.aggregated_dungeon_record_runs_new (season, dungeon_id, record, run_id)
-  SELECT v_max_season, dungeon_id, record, run_id
-  FROM (
-    SELECT dungeon_id, record, run_id,
-           ROW_NUMBER() OVER (PARTITION BY dungeon_id, record
-                              ORDER BY sort_1 ASC, sort_2 ASC, run_id ASC) AS rn
-    FROM tmp_dungeon_record_runs
-  ) w
-  WHERE rn = 1;
+  SELECT v_max_season, T.dungeon_id, N.record,
+         MOD(CASE N.record WHEN 'shortest' THEN T.shortest WHEN 'longest' THEN T.longest
+                           WHEN 'highest'  THEN T.highest  ELSE T.closest END, 10000000000)
+  FROM tmp_dungeon_records T
+  JOIN (SELECT 'shortest' AS record UNION ALL SELECT 'longest'
+        UNION ALL SELECT 'highest' UNION ALL SELECT 'closest') N
+  WHERE CASE N.record WHEN 'shortest' THEN T.shortest WHEN 'longest' THEN T.longest
+                      WHEN 'highest'  THEN T.highest  ELSE T.closest END IS NOT NULL;
 
-  DROP TEMPORARY TABLE IF EXISTS tmp_dungeon_record_runs;
+  -- the season's records are the best of the dungeons' own
+  INSERT INTO Mythistone.aggregated_record_runs_new (season, record, run_id)
+  SELECT v_max_season, 'longest', D.run_id
+  FROM Mythistone.aggregated_dungeon_record_runs_new D
+  JOIN Mythistone.runs R ON R.run_id = D.run_id
+  WHERE D.record = 'longest'
+  ORDER BY R.duration DESC, R.run_id ASC
+  LIMIT 1;
 
+  -- CAST to SIGNED because duration is unsigned; over-time runs would underflow
+  INSERT INTO Mythistone.aggregated_record_runs_new (season, record, run_id)
+  SELECT v_max_season, 'highest', D.run_id
+  FROM Mythistone.aggregated_dungeon_record_runs_new D
+  JOIN Mythistone.runs R          ON R.run_id = D.run_id
+  JOIN Mythistone.dungeon_data DD ON DD.dungeon_id = R.dungeon_id
+  WHERE D.record = 'highest'
+  ORDER BY R.keystone_level DESC,
+           (CAST(DD.upgrade_1_duration AS SIGNED) - CAST(R.duration AS SIGNED)) DESC,
+           R.run_id ASC
+  LIMIT 1;
+
+  DROP TEMPORARY TABLE IF EXISTS tmp_period_days, tmp_batch_records, tmp_dungeon_records;
+
+  CALL sp_swap_public_table('aggregated_runs_per_dungeon_per_level');
+  CALL sp_swap_public_table('aggregated_runs_per_period_per_day');
+  CALL sp_swap_public_table('aggregated_key_throughput');
+  CALL sp_swap_public_table('aggregated_completion_heatmap');
+  CALL sp_swap_public_table('aggregated_record_runs');
   CALL sp_swap_public_table('aggregated_dungeon_record_runs');
 END;
 
@@ -3359,7 +3304,7 @@ BEGIN
   -- derives every group buff's coverage from these rows instead of joining
   -- runs to their members at build time. The window and the level floor are
   -- mirrored there (GROUPBUFF_ROLLUP_DAYS / GROUPBUFF_ROLLUP_MIN_LEVEL).
-  -- Unlike sp_agg_dungeon_comps this keeps runs with fewer than five collected
+  -- Unlike sp_agg_season_members this keeps runs with fewer than five collected
   -- members, because the live query it stands in for counts them too.
   DECLARE v_max_season  INT             DEFAULT 0;
   DECLARE v_cutoff      BIGINT UNSIGNED DEFAULT 0;
@@ -3416,147 +3361,6 @@ BEGIN
   CALL sp_swap_public_table('aggregated_groupbuff_spec_sets');
 END;
 
-CREATE DEFINER=`Test`@`%` PROCEDURE `Mythistone`.`sp_agg_runs_per_dungeon_per_level`()
-BEGIN
-  DECLARE v_max_season  INT          DEFAULT 0;
-  DECLARE v_min_run     INT UNSIGNED DEFAULT 0;
-  DECLARE v_max_run     INT UNSIGNED DEFAULT 0;
-  DECLARE v_cur         INT UNSIGNED DEFAULT 0;
-  DECLARE v_batch_size  INT UNSIGNED DEFAULT 200000; -- run_ids per pass
-
-  CALL sp_agg_session_setup();
-
-  -- 1. Resolve current season
-  SELECT MAX(season) INTO v_max_season FROM Mythistone.runs;
-
-  -- 2. Find the run_id boundaries for this season
-  SELECT COALESCE(MIN(run_id), 1),
-         COALESCE(MAX(run_id), 0)
-    INTO v_min_run, v_max_run
-  FROM Mythistone.runs
-  WHERE season = v_max_season;
-
-  DROP TABLE IF EXISTS Mythistone.aggregated_runs_per_dungeon_per_level_new, Mythistone.aggregated_runs_per_dungeon_per_level_old;
-  CREATE TABLE Mythistone.aggregated_runs_per_dungeon_per_level_new LIKE Mythistone.aggregated_runs_per_dungeon_per_level;
-
-  SET v_cur = v_min_run;
-
-  WHILE v_cur <= v_max_run DO
-
-    INSERT INTO Mythistone.aggregated_runs_per_dungeon_per_level_new
-      (season, dungeon_id, keystone_level, tier_3, tier_2, tier_1, depleted, total_runs)
-    SELECT
-      R.season,
-      R.dungeon_id,
-      R.keystone_level,
-      SUM(CASE WHEN R.duration IS NOT NULL
-                   AND DD.upgrade_3_duration IS NOT NULL
-                   AND R.duration <= DD.upgrade_3_duration THEN 1 ELSE 0 END) AS tier_3,
-      SUM(CASE WHEN R.duration IS NOT NULL
-                   AND DD.upgrade_2_duration IS NOT NULL
-                   AND R.duration <= DD.upgrade_2_duration
-                   AND NOT (R.duration <= DD.upgrade_3_duration) THEN 1 ELSE 0 END) AS tier_2,
-      SUM(CASE WHEN R.duration IS NOT NULL
-                   AND DD.upgrade_1_duration IS NOT NULL
-                   AND R.duration <= DD.upgrade_1_duration
-                   AND NOT (R.duration <= DD.upgrade_2_duration) THEN 1 ELSE 0 END) AS tier_1,
-      SUM(CASE WHEN R.duration IS NULL
-                   OR (DD.upgrade_1_duration IS NOT NULL AND R.duration > DD.upgrade_1_duration)
-                   THEN 1 ELSE 0 END) AS depleted,
-      COUNT(*) AS total_runs
-    FROM Mythistone.runs R
-    JOIN Mythistone.dungeon_data DD ON DD.dungeon_id = R.dungeon_id
-    WHERE R.season = v_max_season
-      AND R.run_id BETWEEN v_cur AND (v_cur + v_batch_size - 1)
-    GROUP BY R.season, R.dungeon_id, R.keystone_level
-    ON DUPLICATE KEY UPDATE
-      tier_3     = tier_3     + VALUES(tier_3),
-      tier_2     = tier_2     + VALUES(tier_2),
-      tier_1     = tier_1     + VALUES(tier_1),
-      depleted   = depleted   + VALUES(depleted),
-      total_runs = total_runs + VALUES(total_runs);
-
-    SET v_cur = v_cur + v_batch_size;
-
-  END WHILE;
-
-  RENAME TABLE Mythistone.aggregated_runs_per_dungeon_per_level     TO Mythistone.aggregated_runs_per_dungeon_per_level_old,
-               Mythistone.aggregated_runs_per_dungeon_per_level_new TO Mythistone.aggregated_runs_per_dungeon_per_level;
-  DROP TABLE Mythistone.aggregated_runs_per_dungeon_per_level_old;
-END;
-
-CREATE DEFINER=`Test`@`%` PROCEDURE `Mythistone`.`sp_agg_runs_per_period_per_day`()
-BEGIN
-  -- Season run counts per (region, reset period, day of that region's week,
-  -- dungeon), split by upgrade tier. One rollup for every dashboard read that
-  -- would otherwise range-join the whole runs table against season_periods at
-  -- page-build time: keys per week, the week-1 daily breakdown and the
-  -- last-two-weeks dungeon shares. Uses the same runs<->season_periods join as
-  -- sp_agg_key_throughput, so both tables cover the same (region, period) set.
-  DECLARE v_max_season  INT          DEFAULT 0;
-  DECLARE v_min_run     INT UNSIGNED DEFAULT 0;
-  DECLARE v_max_run     INT UNSIGNED DEFAULT 0;
-  DECLARE v_cur         INT UNSIGNED DEFAULT 0;
-  DECLARE v_batch_size  INT UNSIGNED DEFAULT 200000; -- run_ids per pass
-
-  CALL sp_agg_session_setup();
-
-  -- 1. Resolve current season
-  SELECT MAX(season) INTO v_max_season FROM Mythistone.runs;
-
-  -- 2. Find the run_id boundaries for this season
-  SELECT COALESCE(MIN(run_id), 1),
-         COALESCE(MAX(run_id), 0)
-    INTO v_min_run, v_max_run
-  FROM Mythistone.runs
-  WHERE season = v_max_season;
-
-  DROP TABLE IF EXISTS Mythistone.aggregated_runs_per_period_per_day_new, Mythistone.aggregated_runs_per_period_per_day_old;
-  CREATE TABLE Mythistone.aggregated_runs_per_period_per_day_new LIKE Mythistone.aggregated_runs_per_period_per_day;
-
-  SET v_cur = v_min_run;
-
-  WHILE v_cur <= v_max_run DO
-
-    INSERT INTO Mythistone.aggregated_runs_per_period_per_day_new
-      (season, region, period_id, day_in_week, dungeon_id, tier_3, tier_2, tier_1, depleted, total_runs)
-    SELECT
-      R.season,
-      R.region,
-      SP.period_id,
-      LEAST(GREATEST(FLOOR((R.timestamp - SP.start_timestamp) / 86400000) + 1, 1), 7) AS day_in_week,
-      R.dungeon_id,
-      SUM(CASE WHEN R.duration <= DD.upgrade_3_duration THEN 1 ELSE 0 END) AS tier_3,
-      SUM(CASE WHEN R.duration <= DD.upgrade_2_duration
-                   AND R.duration > DD.upgrade_3_duration THEN 1 ELSE 0 END) AS tier_2,
-      SUM(CASE WHEN R.duration <= DD.upgrade_1_duration
-                   AND R.duration > DD.upgrade_2_duration THEN 1 ELSE 0 END) AS tier_1,
-      SUM(CASE WHEN R.duration > DD.upgrade_1_duration THEN 1 ELSE 0 END) AS depleted,
-      COUNT(*) AS total_runs
-    FROM Mythistone.runs R
-    JOIN Mythistone.season_periods SP
-      ON SP.region = R.region
-     AND SP.season = R.season
-     AND R.timestamp >= SP.start_timestamp
-     AND R.timestamp <  SP.end_timestamp
-    JOIN Mythistone.dungeon_data DD ON DD.dungeon_id = R.dungeon_id
-    WHERE R.season = v_max_season
-      AND R.run_id BETWEEN v_cur AND (v_cur + v_batch_size - 1)
-    GROUP BY R.season, R.region, SP.period_id, day_in_week, R.dungeon_id
-    ON DUPLICATE KEY UPDATE
-      tier_3     = tier_3     + VALUES(tier_3),
-      tier_2     = tier_2     + VALUES(tier_2),
-      tier_1     = tier_1     + VALUES(tier_1),
-      depleted   = depleted   + VALUES(depleted),
-      total_runs = total_runs + VALUES(total_runs);
-
-    SET v_cur = v_cur + v_batch_size;
-
-  END WHILE;
-
-  CALL sp_swap_public_table('aggregated_runs_per_period_per_day');
-END;
-
 CREATE DEFINER=`Test`@`%` PROCEDURE `Mythistone`.`sp_agg_session_setup`()
 BEGIN
   SET SESSION TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;
@@ -3566,75 +3370,6 @@ BEGIN
   SET SESSION sort_buffer_size    = 64 * 1024 * 1024;
   SET SESSION tmp_table_size      = 64 * 1024 * 1024;
   SET SESSION max_heap_table_size = 64 * 1024 * 1024;
-END;
-
-CREATE DEFINER=`Test`@`%` PROCEDURE `Mythistone`.`sp_agg_spec`()
-BEGIN
-  DECLARE v_max_season  INT          DEFAULT 0;
-  DECLARE v_min_run     INT UNSIGNED DEFAULT 0;
-  DECLARE v_max_run     INT UNSIGNED DEFAULT 0;
-  DECLARE v_cur         INT UNSIGNED DEFAULT 0;
-  DECLARE v_batch_size  INT UNSIGNED DEFAULT 200000; -- tune: 200K runs × 5 members = ~1M rows/pass
-
-  CALL sp_agg_session_setup();
-
-  -- 1. Resolve current season
-  SELECT MAX(season) INTO v_max_season FROM Mythistone.runs;
-
-  -- 2. Find the run_id boundaries for this season
-  --    (NULL-safe: if no runs exist for the season, the WHILE never executes)
-  SELECT COALESCE(MIN(run_id), 1),
-         COALESCE(MAX(run_id), 0)
-    INTO v_min_run, v_max_run
-  FROM Mythistone.runs
-  WHERE season = v_max_season;
-
-  DROP TABLE IF EXISTS Mythistone.aggregated_spec_new, Mythistone.aggregated_spec_old;
-  CREATE TABLE Mythistone.aggregated_spec_new LIKE Mythistone.aggregated_spec;
-
-  SET v_cur = v_min_run;
-
-  WHILE v_cur <= v_max_run DO
-
-    INSERT INTO Mythistone.aggregated_spec_new
-      (spec_id, keystone_level, upgrade_tier, run_count, hero_talent_id)
-    SELECT
-      m.spec_id,
-      r.keystone_level,
-      CASE
-        WHEN r.duration IS NOT NULL AND dd.upgrade_3_duration IS NOT NULL
-             AND r.duration <= dd.upgrade_3_duration THEN '3'
-        WHEN r.duration IS NOT NULL AND dd.upgrade_2_duration IS NOT NULL
-             AND r.duration <= dd.upgrade_2_duration THEN '2'
-        WHEN r.duration IS NOT NULL AND dd.upgrade_1_duration IS NOT NULL
-             AND r.duration <= dd.upgrade_1_duration THEN '1'
-        ELSE 'depleted'
-      END                              AS upgrade_tier,
-      COUNT(DISTINCT r.run_id)         AS run_count,
-      COALESCE(m.hero_talent_id, 0)    AS hero_talent_id
-    FROM Mythistone.runs r
-    JOIN Mythistone.run_members rm  ON rm.run_id    = r.run_id
-    JOIN Mythistone.members m       ON m.member      = rm.member
-    JOIN Mythistone.dungeon_data dd ON dd.dungeon_id = r.dungeon_id
-    WHERE r.season       = v_max_season
-      AND r.run_id BETWEEN v_cur AND (v_cur + v_batch_size - 1)
-      AND m.spec_id      IS NOT NULL
-      AND r.keystone_level IS NOT NULL
-    GROUP BY
-      m.spec_id,
-      r.keystone_level,
-      upgrade_tier,
-      COALESCE(m.hero_talent_id, 0)
-    ON DUPLICATE KEY UPDATE
-      run_count = run_count + VALUES(run_count);
-
-    SET v_cur = v_cur + v_batch_size;
-
-  END WHILE;
-
-  RENAME TABLE Mythistone.aggregated_spec     TO Mythistone.aggregated_spec_old,
-               Mythistone.aggregated_spec_new TO Mythistone.aggregated_spec;
-  DROP TABLE Mythistone.aggregated_spec_old;
 END;
 
 CREATE DEFINER=`Test`@`%` PROCEDURE `Mythistone`.`sp_agg_spec_talent`()
@@ -4096,7 +3831,7 @@ BEGIN
   CALL sp_run_agg_step('consumables');
   CALL sp_run_agg_step('loadout_data');
   CALL sp_run_agg_step('bonus_lists');
-  CALL sp_run_agg_step('spec');
+  CALL sp_run_agg_step('season_members');
   CALL sp_run_agg_step('spec_talent');
   CALL sp_run_agg_step('hero_talent');
   IF DAYOFWEEK(CURDATE()) = 3 THEN -- Tuesday, matching the old weekly event's cadence
@@ -4108,16 +3843,10 @@ BEGIN
   CALL sp_run_agg_step('bonus_sets_gc');
   CALL sp_run_agg_step('character_stats');
   CALL sp_run_agg_step('eq_comps');
-  CALL sp_run_agg_step('dungeon_specs');
-  CALL sp_run_agg_step('dungeon_comps');
   CALL sp_run_agg_step('dungeon_analytics');
-  CALL sp_run_agg_step('key_throughput');
-  CALL sp_run_agg_step('runs_per_period_per_day');
-  CALL sp_run_agg_step('record_runs');
+  CALL sp_run_agg_step('season_runs');
   CALL sp_run_agg_step('groupbuff_spec_sets');
-  CALL sp_run_agg_step('completion_heatmap');
-  CALL sp_run_agg_step('runs_per_dungeon_per_level');
-  -- reads runs_per_dungeon_per_level for the season dungeon list, so must run after it
+  -- reads aggregated_runs_per_dungeon_per_level for the season dungeon list, so must run after season_runs
   CALL sp_run_agg_step('character_spec_score');
   CALL sp_run_agg_step('wcl_pulls');
   CALL sp_run_agg_step('wcl_cooldowns');

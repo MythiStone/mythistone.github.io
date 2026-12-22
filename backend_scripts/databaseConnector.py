@@ -189,7 +189,8 @@ def prefetch(connection, cursor, calls):
 
     The list only affects speed: a call that is not listed, or whose statement
     depends on an earlier result, runs as usual. List plain row-mapping fetchers
-    only, because the dry call hands them an empty result. Replaces the cursor's
+    only, because the dry call hands them an empty result: one with a live-scan
+    fallback for an empty rollup would send that scan too. Replaces the cursor's
     previous read-ahead.
     """
     statements = {}
@@ -214,6 +215,19 @@ def prefetch(connection, cursor, calls):
             f"prefetch sent {len(keys)} statements but got {len(result_sets)} result sets"
         )
     _PREFETCHED[cursor] = dict(zip(keys, result_sets))
+
+
+def prefetch_each(connection, cursor, keys, calls, group=8):
+    """Yield every key, having read ahead for ``group`` keys per round trip.
+    ``calls(key)`` lists the fetchers the caller runs for it (see prefetch).
+    The server still runs one statement at a time, and grouping bounds the rows
+    held in memory."""
+    keys = list(keys)
+    for i, key in enumerate(keys):
+        if i % group == 0:
+            prefetch(connection, cursor,
+                     [call for k in keys[i:i + group] for call in calls(k)])
+        yield key
 
 
 def fetch_with_retry(connection, cursor, sql, params=None, all_sets=False):
@@ -2384,7 +2398,6 @@ def fetch_max_key_run_per_spec(connection, cursor, spec_id, season):
     raw = fetch_with_retry(connection, cursor, FETCH_MAX_KEY_SPEC_SQL, params)
 
     if not raw:
-        print(f"No runs found for spec {spec_id} in season {season}")
         return None
 
     rows = list(raw)
@@ -2432,7 +2445,7 @@ def fetch_max_key_run_per_spec(connection, cursor, spec_id, season):
 
 
 # A season record run resolved through the nightly aggregated_record_runs pick
-# (sp_agg_record_runs). Column order matches FETCH_MAX_KEY_SQL and
+# (sp_agg_season_runs). Column order matches FETCH_MAX_KEY_SQL and
 # FETCH_LONGEST_KEY_RUN_SQL, the live full-season scans it stands in for.
 FETCH_RECORD_RUN_SQL = """
 SELECT r.dungeon_id,
@@ -2815,7 +2828,7 @@ def fetch_spec_mean_character_score_above(connection, cursor, season, min_score)
 
 # Upgrade-tier split of a `runs r` / `dungeon_data dd` join. Shared by the live
 # per-period reads below so they bucket runs exactly like
-# sp_agg_runs_per_period_per_day.
+# sp_agg_season_runs.
 _RUN_TIER_COUNTS_SQL = """
   SUM(CASE WHEN r.duration <= dd.upgrade_3_duration THEN 1 ELSE 0 END) AS tier_3,
   SUM(CASE WHEN r.duration <= dd.upgrade_2_duration
@@ -2856,7 +2869,7 @@ def fetch_runs_per_period_per_day(connection, cursor, season):
     season week-1 daily "Key Throughput" lines.
 
     Reads the nightly aggregated_runs_per_period_per_day rollup
-    (sp_agg_runs_per_period_per_day) instead of range-joining the whole runs
+    (sp_agg_season_runs) instead of range-joining the whole runs
     table against season_periods at page-build time. day is region-relative
     (days counted from that region's own period start), and the (region, period)
     set matches aggregated_key_throughput because both procs use one join.
@@ -2937,7 +2950,7 @@ def fetch_region_run_extent(connection, cursor, season, region_since):
 
 
 # Per-day run counts + latest run ts for one (region, period) window straight
-# from runs, with the same day/tier bucketing as sp_agg_runs_per_period_per_day.
+# from runs, with the same day/tier bucketing as sp_agg_season_runs.
 # The timestamp range keeps it on runs_timestamp_IDX.
 FETCH_PERIOD_RUNS_PER_DAY = f"""
 -- params: (period start, season, region, period start, period end)
@@ -3024,7 +3037,7 @@ def fetch_completion_heatmap(connection, cursor, season):
     "When are keys completed?" heatmap.
 
     Reads the pre-aggregated `aggregated_completion_heatmap` table (rebuilt by
-    the nightly pipeline's sp_agg_completion_heatmap step) rather than scanning
+    the nightly pipeline's sp_agg_season_runs step) rather than scanning
     the full runs table at page-build time. day_of_week is 0=Sunday..6=Saturday and
     hour_of_day is 0-23, both in UTC — matching JS Date.getUTCDay() so the
     client can rotate the grid into the viewer's local time.
@@ -4671,7 +4684,8 @@ FROM ranked WHERE rn = 1;
 """
 
 
-def fetch_top_vods_for_spec(connection, cursor, spec_id):
+def fetch_top_vods_for_spec(connection, cursor, spec_id, specs_map):
+    """``specs_map`` is fetch_route_specs_map's result, the same for every spec."""
     rows = fetch_with_retry(
         connection, cursor, FETCH_TOP_VODS_FOR_SPEC_SQL, (spec_id,)
     )
@@ -4693,10 +4707,8 @@ def fetch_top_vods_for_spec(connection, cursor, spec_id):
         }
 
     # Attach the run's team comp so the VOD accordion can show it alongside the POV.
-    if vods:
-        specs_map = fetch_route_specs_map(connection, cursor)
-        for v in vods.values():
-            v["specs"] = specs_map.get(v["route_key"], [])
+    for v in vods.values():
+        v["specs"] = specs_map.get(v["route_key"], [])
 
     return vods
 
@@ -5020,7 +5032,7 @@ def fetch_dungeon_top_routes(connection, cursor, dungeon_id: str):
     return top_routes
 
 # A dungeon's record run resolved through the nightly aggregated_dungeon_record_runs
-# pick (sp_agg_record_runs). Column order matches the FETCH_DUNGEON_*_RUN_SQL live
+# pick (sp_agg_season_runs). Column order matches the FETCH_DUNGEON_*_RUN_SQL live
 # scans below, which each sort all of the dungeon's runs and stay as the fallback.
 FETCH_DUNGEON_RECORD_RUN_SQL = """
 SELECT r.dungeon_id, r.keystone_level, r.duration, r.timestamp, r.faction, r.run_id, r.region, r.season, rm.member, m.spec_id
@@ -5650,10 +5662,10 @@ def fetch_top50_loadouts(connection, cursor, spec_id, season, limit=50):
     ORDER BY `rank` ASC, `map_challenge_mode_id` ASC
     """
 
+    # No early return without metas: prefetch()'s dry run needs the child
+    # statements below as well.
     params = (spec_id, season, limit)
     rows = fetch_with_retry(connection, cursor, FETCH_TOP50_META_SQL, params)
-    if not rows:
-        return []
 
     metas = []
     for row in rows:

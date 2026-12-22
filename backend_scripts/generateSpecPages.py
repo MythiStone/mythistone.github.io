@@ -12,9 +12,11 @@ import generateSpecCooldowns
 from collections import Counter, defaultdict
 from datetime import datetime, timezone, timedelta
 from contextlib import closing
+from functools import partial
 import re
 from urllib.parse import quote_plus
 from pageGeneration import (
+    RenderPool,
     load_notifications,
     ROLE_FOLDERS,
     generateSpecNav, make_jinja_env,
@@ -2067,12 +2069,12 @@ def fetch_slot_info(conn, cursor, spec_id, current_season_id, slot, slot_totals,
 
 
 def prefetch_gear_sections(conn, cursor, spec_id, current_season_id, temp_enchant_effect_ids,
-                           hero_talent_id=None):
+                           hero_talent_id=None, extra_calls=()):
     """One round trip for what the gear, enchant, crafting, comps, stats and
     consumable sections read for a spec or one of its hero trees, instead of one
     per slot and slot group (databaseConnector.prefetch). Mirrors the fetches of
     the combined pass and of _build_tree_sections; one missing here still works,
-    it just costs its own round trip."""
+    it just costs its own round trip. ``extra_calls`` ride along."""
     base = (spec_id, current_season_id)
     calls = [(databaseConnector.fetch_slot_totals, (*base, hero_talent_id))]
     calls += [
@@ -2103,12 +2105,53 @@ def prefetch_gear_sections(conn, cursor, spec_id, current_season_id, temp_enchan
         databaseConnector.fetch_weapon_temp_enchant_usage,
         (*base, temp_enchant_effect_ids, hero_talent_id),
     ))
+    calls += extra_calls
     try:
         databaseConnector.prefetch(conn, cursor, calls)
     except mysql.connector.Error as e:
         # the comps fetches below are fail-soft one by one, so one bad statement
         # must not take the whole section down with the batch
         print(f"Warning: gear section prefetch failed, fetching one by one: {e}")
+
+
+def spec_page_fetches(spec_id, current_season_id, simc_cutoff, route_specs_map):
+    """The combined pass's reads outside the gear sections, for prefetch_gear_sections."""
+    base = (spec_id, current_season_id)
+    return [
+        (databaseConnector.fetch_spec_talents_differences, base),
+        (databaseConnector.fetch_class_talents_differences, base),
+        (databaseConnector.fetch_hero_talents_differences, base),
+        (databaseConnector.fetch_hero_tree_differences, base),
+        (databaseConnector.fetch_top_routes_for_spec, (spec_id,)),
+        (databaseConnector.fetch_top_vods_for_spec, (spec_id, route_specs_map)),
+        (databaseConnector.fetch_hero_tree_overview, (spec_id,)),
+        (databaseConnector.fetch_spec_sample_size, base),
+        (databaseConnector.fetch_spec_data_count, (spec_id,)),
+        (databaseConnector.fetch_runs_per_spec, (spec_id,)),
+        (databaseConnector.fetch_top_loadout, base),
+        (databaseConnector.fetch_top_loadout_per_dungeon, base),
+        (databaseConnector.fetch_loadout_key_levels, base),
+        (databaseConnector.fetch_top50_loadouts, (*base, 50)),
+        (databaseConnector.fetch_simc_bis, (*base, simc_cutoff)),
+        (databaseConnector.fetch_simc_bis_choices, (*base, simc_cutoff)),
+        (databaseConnector.fetch_max_key_run_per_spec, base),
+        (databaseConnector.fetch_spec_upgrade, (spec_id,)),
+        (databaseConnector.fetch_spec_talent_overview, base),
+        (databaseConnector.fetch_class_talent_overview, base),
+    ]
+
+
+def render_spec_page(template, page, out_path, create_image, preview_path, overview):
+    """Write one spec page and its preview image. Runs in a RenderPool child."""
+    spec_id = page["spec_id"]
+    output_html = template.render(**page)
+    os.makedirs(os.path.dirname(out_path), exist_ok=True)
+    with open(out_path, "w", encoding="utf-8") as f:
+        f.write(output_html)
+    print(f"[{datetime.now(timezone.utc).isoformat()}] Generated {out_path}")
+    os.makedirs(os.path.dirname(preview_path), exist_ok=True)
+    create_image('tmp', preview_path, spec_id, **overview)
+    print(f"[{datetime.now(timezone.utc).isoformat()}] Finished {spec_id}.")
 
 
 def select_slot_entries(slot, data, slot_totals):
@@ -2723,6 +2766,8 @@ def main(template_path, output_dir, debug=False, spec=None):
 
     # POV videos per route, fetched once and reused across specs (all routes).
     route_videos_map = None
+    route_specs_map = None
+    renders = RenderPool()
     cooldown_lookups = generateSpecCooldowns.load_lookups()
     cooldown_contexts = generateSpecCooldowns.build_dungeon_contexts(dungeon_lookup, cooldown_lookups)
     # Iterate over each spec folder
@@ -2732,6 +2777,7 @@ def main(template_path, output_dir, debug=False, spec=None):
         )
         if not os.path.exists(os.path.join(LOOKUP_DIR, "talents", f"{spec_id}.json")):
             print(f"No talent data for spec {spec_id}, skipping")
+            renders.finish()
             return
         try:
             with closing(databaseConnector.get_connection()) as conn:
@@ -2746,6 +2792,14 @@ def main(template_path, output_dir, debug=False, spec=None):
                 )
                 valid_talents = {int(tid) for tid in talent_lookup.get("talents", {})}
                 valid_subtrees = {int(tid) for tid in talent_lookup.get("subTrees", {})}
+                if route_specs_map is None:
+                    route_specs_map = databaseConnector.fetch_route_specs_map(conn, cursor)
+                    route_videos_map = fetch_route_videos(conn, cursor)
+                prefetch_gear_sections(
+                    conn, cursor, spec_id, current_season_id, temp_enchant_effect_ids,
+                    extra_calls=spec_page_fetches(
+                        spec_id, current_season_id, simc_cutoff, route_specs_map),
+                )
                 print(f"[{datetime.now(timezone.utc).isoformat()}] Fetching talents...")
                 spec_talent_rows = databaseConnector.fetch_spec_talents_differences(
                     conn, cursor, spec_id, current_season_id
@@ -2767,9 +2821,6 @@ def main(template_path, output_dir, debug=False, spec=None):
                 )
 
                 print(f"[{datetime.now(timezone.utc).isoformat()}] fetching slots...")
-                prefetch_gear_sections(
-                    conn, cursor, spec_id, current_season_id, temp_enchant_effect_ids
-                )
                 # Per-slot run totals: denominators for the gear-list noise filter.
                 slot_totals = databaseConnector.fetch_slot_totals(
                     conn, cursor, spec_id, current_season_id
@@ -2798,12 +2849,10 @@ def main(template_path, output_dir, debug=False, spec=None):
                 top_routes = databaseConnector.fetch_top_routes_for_spec(
                     conn, cursor, spec_id
                 )
-                if route_videos_map is None:
-                    route_videos_map = fetch_route_videos(conn, cursor)
                 for _rinfo in top_routes.values():
                     _rinfo["videos"] = route_videos_map.get(_rinfo["route_key"], [])
                 top_vods = databaseConnector.fetch_top_vods_for_spec(
-                    conn, cursor, spec_id
+                    conn, cursor, spec_id, route_specs_map
                 )
 
                 print(
@@ -3104,6 +3153,14 @@ def main(template_path, output_dir, debug=False, spec=None):
                 )
                 highest_run = databaseConnector.fetch_max_key_run_per_spec(
                     conn, cursor, spec_id, current_season_id
+                )
+                if highest_run is None:
+                    print(f"No runs found for spec {spec_id} in season {current_season_id}")
+                talent_overviews = (
+                    databaseConnector.fetch_spec_talent_overview(
+                        conn, cursor, spec_id, current_season_id),
+                    databaseConnector.fetch_class_talent_overview(
+                        conn, cursor, spec_id, current_season_id),
                 )
 
                 print(f"[{datetime.now(timezone.utc).isoformat()}] converting slots...")
@@ -3990,7 +4047,7 @@ def main(template_path, output_dir, debug=False, spec=None):
                 "Cooldown Usage": [d['id'] for d in spec_cooldown_dungeons or []],
             })
 
-            output_html = template.render(
+            page = dict(
                 generated_at=datetime.now(timezone.utc).timestamp(),
                 spec_id=spec_id,
                 spec_cooldown_dungeons=spec_cooldown_dungeons,
@@ -4101,38 +4158,32 @@ def main(template_path, output_dir, debug=False, spec=None):
                     },
                 ],
             )
-            print(f"[{datetime.now(timezone.utc).isoformat()}] saving page...")
-            # Write output
             out_path = os.path.join(
                 output_dir,
                 ROLE_FOLDERS[spec_data.get("role", 2)],
                 f"{spec_data.get('name')}_{class_data.get('name')}.html",
             )
-            os.makedirs(os.path.dirname(out_path), exist_ok=True)
-            with open(out_path, "w", encoding="utf-8") as f:
-                f.write(output_html)
-            print(f"[{datetime.now(timezone.utc).isoformat()}] Generated {out_path}")
-            print(f"[{datetime.now(timezone.utc).isoformat()}] creating overview image...")
             spec_slug = f"{spec_data.get('name')}_{class_data.get('name')}"
             preview_path = os.path.join("assets", "img", "previews",  f"{spec_slug}.png")
-            os.makedirs(os.path.dirname(preview_path), exist_ok=True)
-            # pass the already-fetched data so the image step doesn't re-run
-            # the same queries (incl. the expensive max-key-run join) on a
-            # second connection
-            createSpecOverviewImg(
-                'tmp', preview_path, spec_id, current_season_id,
+            # every keyword of createSpecOverviewImg, so the image needs no database
+            overview = dict(
+                season=current_season_id,
                 spec_upgrade_counts=upgrade_counts,
                 hero_trees=[
                     {"tree_id": h["id"], "count": h["count"]} for h in hero_trees
                 ],
-                highest=highest_run,
+                highest=highest_run or {},
                 missives=missives,
                 embellishments=embellishments_unfiltered,
                 sockets=sockets,
                 stat_info=(stat_priority, tertiary_priority, health_priority),
+                talent_overviews=talent_overviews,
             )
-            print(f"[{datetime.now(timezone.utc).isoformat()}] Finished {spec_id}.")
+            renders.submit(f"spec {spec_id}", partial(
+                render_spec_page, template, page, out_path,
+                createSpecOverviewImg, preview_path, overview))
             if debug:
+                renders.finish()
                 raise ValueError("Debug mode: stopping after first spec")
         except Exception as e:
             print(
@@ -4142,6 +4193,7 @@ def main(template_path, output_dir, debug=False, spec=None):
             traceback.print_exc()
             raise e
 
+    renders.finish()
     generateSpecCooldowns.report_cooldown_gaps(cooldown_lookups)
     report_unknown_ids()
 
@@ -4157,15 +4209,13 @@ if __name__ == "__main__":
 
     args = parser.parse_args()
 
-    # Pool size 2: createSpecOverviewImg holds a connection open while
-    # get_run_data acquires a second one for the spec's highest run.
     databaseConnector.init_connection_pool(
         os.environ.get("DATABASE_HOST"),
         os.environ.get("DATABASE_USER"),
         os.environ.get("DATABASE_PASSWORD"),
         os.environ.get("DATABASE_NAME"),
         os.environ.get("DATABASE_PORT"),
-        2,
+        1,
         # three checkouts per spec, all read-only on a configured session
         reset_session=False,
     )

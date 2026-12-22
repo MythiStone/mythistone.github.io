@@ -154,14 +154,13 @@ def build_payloads(season, ctx):
     with closing(databaseConnector.get_connection()) as conn:
         cursor = conn.cursor()
         databaseConnector.configure_read_session(conn, cursor)
-        for i, sp in enumerate(spec_ids, 1):
+        # the two reads of each spec below
+        sweep = databaseConnector.prefetch_each(conn, cursor, spec_ids, lambda sp: [
+            (databaseConnector.fetch_consumable_count, (sp, season)),
+            (databaseConnector.fetch_weapon_temp_enchant_usage, (sp, season, effect_ids)),
+        ])
+        for i, sp in enumerate(sweep, 1):
             print(f"[{datetime.now(timezone.utc).isoformat()}] sweeping spec {sp} ({i}/{len(spec_ids)})...")
-            # the spec's two reads below in one round trip
-            databaseConnector.prefetch(conn, cursor, [
-                (databaseConnector.fetch_consumable_count, (sp, season)),
-                (databaseConnector.fetch_weapon_temp_enchant_usage, (sp, season, effect_ids)),
-            ])
-
             # Aura consumables (flask/potion/food/augment): resolve each buff spell
             # id to its consumable item, exactly like build_consumable_sections.
             for spell_id, name, icon, run_count in databaseConnector.fetch_consumable_count(

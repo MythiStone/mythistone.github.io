@@ -70,6 +70,12 @@ def bonus_set_hash(bonus_ids):
     return hashlib.md5(canonical.encode("utf-8")).digest()
 
 
+def dungeon_nav_icon(icon):
+    """File name of a dungeon tile's sidenav thumbnail, which fetchDungeonData.py
+    writes next to the 600x300 tile."""
+    return f"{os.path.splitext(icon)[0]}-nav.jpg"
+
+
 class LenientLookup(dict):
     """A static id lookup that survives ids its file does not know yet.
 
@@ -94,9 +100,11 @@ class LenientLookup(dict):
         self.label = label
         self._placeholder = placeholder
         self.unknown = set()
-        live = [ref for ref in LenientLookup._instances if ref() is not None]
-        live.append(weakref.ref(self))
-        LenientLookup._instances[:] = live
+        LenientLookup._instances[:] = [weakref.ref(lookup) for lookup in (*self.live(), self)]
+
+    @classmethod
+    def live(cls):
+        return [lookup for ref in cls._instances if (lookup := ref()) is not None]
 
     def __missing__(self, key):
         self.unknown.add(key)

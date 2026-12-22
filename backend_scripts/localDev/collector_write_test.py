@@ -12,7 +12,9 @@ What it guards (each one silently loses or corrupts collected data if broken):
   * duplicates are no-ops, and a reused member only gains a run_members link,
   * one bad run does not cost the rest of its batch,
   * a lock wait timeout re-runs the whole batch exactly once,
-  * the event loop keeps running while a batch is written.
+  * the event loop keeps running while a batch is written,
+  * runs of one group share a member's profile fetch until that member is stored,
+  * a realm's dungeon list is asked for once, and expired runs never get a route fetch.
 
 Usage, from the repo root after seed_test_db.py:
 
@@ -250,6 +252,76 @@ async def batch_tests(conn):
           f"{ticks} ticks in {took:.2f}s, idle {idle_rate:.0f}/s")
 
 
+async def request_tests(conn):
+    """The requests the collector must not repeat, with every fetch stubbed."""
+    fetches = []
+    failing = True
+
+    async def fake_fetch_member(session, region, member, reuse_key):
+        fetches.append(reuse_key)
+        await asyncio.sleep(0.01)
+        if failing:
+            raise c.FetchFailed("simulated")
+        return advanced_member(reuse_key[1])
+
+    real = {n: getattr(c, n) for n in ("fetch_member", "get_leaderboard_index", "fetch_leaderboard_and_queue",
+                                       "get_current_season_id", "get_season_periods", "get_connected_realms",
+                                       "POLL_INTERVAL_SECONDS", "fetch_raider_page", "fetch_run_details")}
+    try:
+        c.fetch_member = fake_fetch_member
+        key = ("us", 700_001, SPEC)
+        await asyncio.gather(c.shared_member_fetch(None, "us", {}, key)[0], return_exceptions=True)
+        failing = False
+        tasks = [c.shared_member_fetch(None, "us", {}, key) for _ in range(2)]
+        members = [await t for t, _ in tasks]
+        check("a failed profile fetch is retried, a running one is shared",
+              len(fetches) == 2 and [shared for _, shared in tasks] == [False, True], str(fetches))
+        before = counts()
+        await c.process_batch("test", conn, [
+            queued_run(1200 + i, [m] + [simple_member(12000 + i * 5 + j) for j in range(4)])
+            for i, m in enumerate(members)], c.GLOBAL_STATS)
+        d = delta(before)
+        check("both runs of a shared fetch store the member with gear",
+              d.get("runs") == 2 and d.get("equipment") == 32, str(d))
+        check("a stored member leaves the fetch cache for the reuse cache",
+              key not in c.member_fetches and key in c.enqueued_profiles)
+
+        async def value(v):
+            return v
+
+        index_calls, boards = [], []
+        c.get_current_season_id = lambda *a: value(18)
+        c.get_season_periods = lambda *a: value([1, 2])
+        c.get_connected_realms = lambda *a: value([5, 6])
+        c.get_leaderboard_index = lambda s, r, realm: index_calls.append(realm) or value([{"dungeon_id": 1}])
+        c.fetch_leaderboard_and_queue = lambda *a: boards.append(a[3]) or value(None)
+        c.POLL_INTERVAL_SECONDS = 0.01
+        poller = asyncio.create_task(c.realm_poller("us", None, {}))
+        while len(boards) < 6:
+            await asyncio.sleep(0.01)
+        poller.cancel()
+        check("a realm's dungeon list is fetched once, its boards every pass",
+              index_calls == [5, 6] and boards[:6] == [5, 6] * 3, f"{index_calls} {boards[:6]}")
+
+        now = time.time()
+
+        def listed(run_id, age_days):
+            stamp = time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(now - age_days * 86400))
+            return {"run": {"logged_run_id": 1, "keystone_run_id": run_id, "completed_at": stamp, "videos": []}}
+
+        details = []
+        c.fetch_raider_page = lambda s, slug, page: value(
+            {"rankings": [] if page else [listed(-1, 1), listed(-2, 27), listed(-3, 29)], "params": {}})
+        c.fetch_run_details = lambda s, run_id, season: details.append(run_id) or value({})
+        poller = asyncio.create_task(c.route_poller_task(None))
+        await asyncio.sleep(1)
+        poller.cancel()
+        check("runs past the 28-day window get no run-details fetch", sorted(details) == [-2, -1], str(details))
+    finally:
+        for name, value_ in real.items():
+            setattr(c, name, value_)
+
+
 def retry_test():
     """Block the writer on a row another session holds: it times out after it
     has already inserted earlier rows of the batch, and must redo all of them."""
@@ -327,6 +399,7 @@ async def main():
     conn = db.get_connection()
     try:
         await batch_tests(conn)
+        await request_tests(conn)
     finally:
         conn.close()
     await asyncio.to_thread(retry_test)

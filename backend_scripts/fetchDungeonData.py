@@ -7,6 +7,7 @@ import requests
 import databaseConnector
 import commonUtils
 from contextlib import closing
+from PIL import Image, ImageOps
 from aggregateData import get_current_season_id, get_access_token, fetch_json
 
 # config
@@ -18,6 +19,14 @@ MDT_RAW = f"https://raw.githubusercontent.com/{MDT_REPO}/master/"
 MAPPING_PATH = "data/static/dungeon_mapping.json"
 # npc ids MDT lists that are never part of a route
 IGNORED_NPC_IDS = {98362}
+
+
+def write_nav_icon(tile):
+    """The sidenav of every page shows each dungeon at 24px. Loading the 600x300
+    tiles for that was most of a page's image bytes."""
+    with Image.open(os.path.join(ICON_DIR, tile)) as img:
+        ImageOps.fit(img.convert("RGB"), (48, 48), Image.LANCZOS).save(
+            os.path.join(ICON_DIR, commonUtils.dungeon_nav_icon(tile)), quality=85, optimize=True)
 
 
 def get_with_retry(url, **kwargs):
@@ -329,6 +338,7 @@ for dungeon_id in short_name_map:
             img_resp.raise_for_status()
             with open(os.path.join(ICON_DIR, icon_filename), "wb") as imgf:
                 imgf.write(img_resp.content)
+            write_nav_icon(icon_filename)
         except requests.RequestException as e:
             print(f"Error fetching icon for dungeon {dungeon_id}: {e}")
 

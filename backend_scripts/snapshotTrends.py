@@ -224,14 +224,9 @@ COMBO_FEEDS = (
 )
 
 
-def build_spec_rows(conn, cursor, week_id, season, spec_id, spec_runs):
-    """All per-spec feeds for one spec: talents (all), items per slot, and the
-    embellishment / gem / crafted / combo feeds (bounded top-N)."""
-    rows = []
-    gk = str(spec_id)
-
-    # one round trip for the ten reads below instead of one each
-    databaseConnector.prefetch(conn, cursor, [
+def spec_row_fetches(spec_id, season):
+    """What build_spec_rows reads for one spec, for databaseConnector.prefetch_each."""
+    return [
         (fetch, (spec_id, season))
         for fetch in (
             databaseConnector.fetch_talent_usage,
@@ -239,7 +234,14 @@ def build_spec_rows(conn, cursor, week_id, season, spec_id, spec_runs):
             *(f for _, f in MISC_FEEDS),
             *(f for _, f in COMBO_FEEDS),
         )
-    ])
+    ]
+
+
+def build_spec_rows(conn, cursor, week_id, season, spec_id, spec_runs):
+    """All per-spec feeds for one spec: talents (all), items per slot, and the
+    embellishment / gem / crafted / combo feeds (bounded top-N)."""
+    rows = []
+    gk = str(spec_id)
 
     # talents (rolled up per talent across all three trees; store all)
     talents = databaseConnector.fetch_talent_usage(conn, cursor, spec_id, season)
@@ -378,6 +380,9 @@ def build_dungeon_pull_rows(conn, cursor, week_id, dungeon_ids):
     A plain tuple cursor is assumed here (snapshotTrends' own cursor); the lust query
     returns (top_npcs, total_pulls, lust_count, lust_percentage, ...)."""
     rows = []
+    databaseConnector.prefetch(conn, cursor, [
+        (databaseConnector.fetch_dungeon_lust_timeline, (did,)) for did in dungeon_ids
+    ])
     for did in dungeon_ids:
         timeline = databaseConnector.fetch_dungeon_lust_timeline(conn, cursor, did) or []
         pos = 0
@@ -425,11 +430,10 @@ def build_dungeon_loot_rows(conn, cursor, week_id, season, dungeon_lookup, spec_
 
     # global per-item usage across the meta (summed across specs)
     item_total_runs = defaultdict(int)
-    for sid in spec_ids:
-        try:
-            spec_id_int = int(sid)
-        except (TypeError, ValueError):
-            continue
+    for spec_id_int in databaseConnector.prefetch_each(
+        conn, cursor, [int(sid) for sid in spec_ids if str(sid).isdigit()],
+        lambda sid: [(databaseConnector.fetch_item_spec_usage, (season, sid))],
+    ):
         for row in databaseConnector.fetch_item_spec_usage(conn, cursor, season, spec_id_int) or []:
             raw_iid = row[0]
             runs = int(row[1] or 0)
@@ -622,8 +626,10 @@ def main():
             r["id"]: r["count"]
             for r in databaseConnector.fetch_spec_run_counts(conn, cursor)
         }
-        for sid in lookups["specs"]:
-            spec_id = int(sid)
+        for spec_id in databaseConnector.prefetch_each(
+            conn, cursor, [int(sid) for sid in lookups["specs"]],
+            lambda sid: spec_row_fetches(sid, season),
+        ):
             records += build_spec_rows(
                 conn, cursor, week_id, season, spec_id, spec_run_map.get(spec_id, 0)
             )

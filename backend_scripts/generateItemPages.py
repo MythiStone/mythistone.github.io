@@ -634,19 +634,18 @@ def build_payloads(season, ctx, only_item=None):
     with closing(databaseConnector.get_connection()) as conn:
         cursor = conn.cursor()
         databaseConnector.configure_read_session(conn, cursor)
-        for i, sp in enumerate(spec_ids, 1):
+        # the four reads of each spec below
+        sweep = databaseConnector.prefetch_each(conn, cursor, spec_ids, lambda sp: [
+            (fetch, (season, sp))
+            for fetch in (
+                databaseConnector.fetch_item_spec_usage,
+                databaseConnector.fetch_item_socket_usage,
+                databaseConnector.fetch_item_bonus_usage,
+                databaseConnector.fetch_item_dungeon_usage,
+            )
+        ])
+        for i, sp in enumerate(sweep, 1):
             print(f"[{datetime.now(timezone.utc).isoformat()}] sweeping spec {sp} ({i}/{len(spec_ids)})...")
-            # the spec's four reads below in one round trip
-            databaseConnector.prefetch(conn, cursor, [
-                (fetch, (season, sp))
-                for fetch in (
-                    databaseConnector.fetch_item_spec_usage,
-                    databaseConnector.fetch_item_socket_usage,
-                    databaseConnector.fetch_item_bonus_usage,
-                    databaseConnector.fetch_item_dungeon_usage,
-                )
-            ])
-
             for item_id, rc, mt, md in databaseConnector.fetch_item_spec_usage(conn, cursor, season, sp):
                 spec_runs[str(item_id)][sp] += int(rc)
                 spec_maxtimed[str(item_id)][sp] = max(spec_maxtimed[str(item_id)][sp], int(mt or 0))

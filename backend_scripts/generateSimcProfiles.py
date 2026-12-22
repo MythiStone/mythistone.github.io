@@ -41,6 +41,7 @@ import json
 import argparse
 from contextlib import closing
 from datetime import datetime, timezone
+from functools import partial
 from pathlib import Path
 
 import commonUtils
@@ -269,6 +270,51 @@ def _top50_talents(loadouts):
     return max(counts, key=lambda t: (counts[t], t))
 
 
+def prefetch_spec(conn, cursor, spec_id, season, temp_enchant_effect_ids):
+    """One round trip for what simcBis._prepare_spec and the three gear sets
+    below read for a spec, instead of about 50 (databaseConnector.prefetch).
+    A fetch missing here still works, it just costs its own round trip."""
+    base = (spec_id, season)
+    slot_rows = partial(
+        databaseConnector.fetch_top_items_for_slot_with_bonus, pin_priority=commonUtils.pin_priority()
+    )
+    group_rows = partial(
+        databaseConnector.fetch_top_items_for_slot_group_with_bonus, pin_priority=commonUtils.pin_priority()
+    )
+    calls = [
+        (slot_rows, (*base, slot))
+        for slot in simcBis.ALL_SLOTS if slot not in simcBis.MULTI_SLOT_GROUPS
+    ]
+    calls += [
+        (group_rows, (*base, group))
+        for group in sorted(set(simcBis.MULTI_SLOT_GROUPS.values()))
+    ]
+    calls += [
+        (databaseConnector.fetch_top_enchant_for_slot, (*base, group, 5))
+        for group in sorted({simcBis.enchant_group(s) for s in simcBis.ALL_SLOTS})
+    ]
+    calls += [
+        (fetch, base)
+        for fetch in (
+            databaseConnector.fetch_top50_loadouts,
+            databaseConnector.fetch_top50_enchant_ranking,
+            databaseConnector.fetch_top50_gem_ranking,
+            databaseConnector.fetch_gem_comps,
+            databaseConnector.fetch_embellishment_comps,
+            databaseConnector.fetch_missive_count,
+            databaseConnector.fetch_consumable_count,
+            databaseConnector.fetch_top_loadout,
+            databaseConnector.fetch_loadout_key_levels,
+            databaseConnector.fetch_tier_set_comps,
+            databaseConnector.fetch_simc_bis,
+            databaseConnector.fetch_simc_bis_talent_code,
+        )
+    ]
+    calls.append((databaseConnector.fetch_weapon_temp_enchant_usage,
+                  (*base, temp_enchant_effect_ids)))
+    databaseConnector.prefetch(conn, cursor, calls)
+
+
 def build_profiles(season, target_error, only_specs=None):
     """Return ({gearset: [actor_block, ...]}, manifest_specs, gear_data).
 
@@ -281,6 +327,10 @@ def build_profiles(season, target_error, only_specs=None):
     bonus_quality = json.loads(
         (simcBis.STATIC_DIR / "bonus_quality_map.json").read_text(encoding="utf-8")
     )
+
+    temp_enchant_effect_ids = commonUtils.load_consumable_context(
+        str(simcBis.STATIC_DIR)
+    )["temp_enchant_effect_ids"]
 
     actors = {gs: [] for gs in GEAR_SETS}
     manifest_specs = {}
@@ -295,6 +345,7 @@ def build_profiles(season, target_error, only_specs=None):
             class_info = classes.get(str(info.get("classID")), {})
             built, skipped = [], {}
 
+            prefetch_spec(conn, cursor, spec_id, season, temp_enchant_effect_ids)
             prep, prep_err = simcBis._prepare_spec(
                 spec_id, info, class_info, season, conn, cursor, item_lookup
             )

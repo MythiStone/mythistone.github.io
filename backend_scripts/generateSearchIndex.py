@@ -61,7 +61,8 @@ def page_entries(relpaths):
     entries, missing = [], []
     for rel in relpaths:
         with open(rel, "r", encoding="utf-8") as fh:
-            soup = BeautifulSoup(fh.read(), "html.parser")
+            # The metas sit in the head. Parsing whole pages (megabytes each) took a minute.
+            soup = BeautifulSoup(fh.read().partition("</head>")[0], "html.parser")
         name, type_, subtitle = (search_meta(soup, f) for f in ("name", "type", "subtitle"))
         icon, symbol = search_meta(soup, "icon"), search_meta(soup, "symbol")
         if not (name and type_ and subtitle and (icon or symbol)):
