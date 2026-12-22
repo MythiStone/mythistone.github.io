@@ -2799,5 +2799,16 @@
         "persona": "snarky_analyst",
         "judge_score": null,
         "timestamp": 1797899032551
+    },
+    "data/social/highest_run_mplus_586_25_1742744_1797870486000.png": {
+        "title": "Highest Run: +25 Den of Nalorakk",
+        "post_type": "highest_run",
+        "link": "https://mythistone.com/pages/dashboard",
+        "social": "The highest key we've tracked this season went to Den of Nalorakk, where the bear loa demanded tribute. The party paid in beatings. Nalorakk is logging his complaints from the floor. #WoW #MythicPlus https://mythistone.com/pages/dashboard",
+        "blog": "The highest Mythic+ key MythiStone has tracked this season is a +25 Den of Nalorakk, timed in 29:02.744 on the EU region.\n\nThe five who pulled it off: Blood Death Knight, Holy Paladin, Arms Warrior, Subtlety Rogue, Elemental Shaman. It went down 1 day ago, and records like it only stand until the next group pushes higher.",
+        "post": "The highest key we've tracked this season went to Den of Nalorakk, where the bear loa demanded tribute. The party paid in beatings. Nalorakk is logging his complaints from the floor. #WoW #MythicPlus https://mythistone.com/pages/dashboard",
+        "persona": "lore_nerd",
+        "judge_score": 36.0,
+        "timestamp": 1797980621093
     }
 }
