@@ -2788,5 +2788,16 @@
         "persona": "deadpan_raid_leader",
         "judge_score": null,
         "timestamp": 1797802113089
+    },
+    "data/social/dungeon_overview_249_2026-12.png": {
+        "title": "Kings' Rest Dungeon Overview",
+        "post_type": "dungeon_overview",
+        "link": "https://mythistone.com/dungeons/kings-rest",
+        "social": "Kings' Rest: groups nail 91% of the keys, comfortably beating the 89% baseline, the meta's version of arriving early for sentencing. #WoW #MythicPlus https://mythistone.com/dungeons/kings-rest",
+        "blog": "Kings' Rest has 2.8 M Mythic+ runs tracked this season.\n\nThe most common group through it is Blood Death Knight, Holy Paladin, Arcane Mage, Arms Warrior, Elemental Shaman. Most players follow the keystone.guru/AJ7wkfR route.",
+        "post": "Kings' Rest: groups nail 91% of the keys, comfortably beating the 89% baseline, the meta's version of arriving early for sentencing. #WoW #MythicPlus https://mythistone.com/dungeons/kings-rest",
+        "persona": "snarky_analyst",
+        "judge_score": null,
+        "timestamp": 1797899032551
     }
 }
