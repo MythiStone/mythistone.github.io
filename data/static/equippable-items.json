@@ -3131502,7 +3131502,7 @@
   {
     "id": 281029,
     "name": "Band of the Swarmcaller",
-    "icon": "acidbroodscourge_8268560",
+    "icon": "inv_1215_jewelry_ring_kithix",
     "quality": 4,
     "itemClass": 4,
     "itemSubClass": 0,
@@ -3132462,7 +3132462,7 @@
   {
     "id": 281215,
     "name": "Twisted Horror's Tendril",
-    "icon": "twistedhorrorstendril_8268563",
+    "icon": "inv_1215_trinket_kithix_tendrill",
     "quality": 4,
     "itemClass": 4,
     "itemSubClass": 0,
@@ -3136109,7 +3136109,7 @@
   {
     "id": 287703,
     "name": "Red-and-Greench Sweatpants",
-    "icon": "unknown_8519358",
+    "icon": "inv_pant_armor_sweatsuit_a_01_winterveil",
     "quality": 2,
     "itemClass": 4,
     "itemSubClass": 5,
@@ -3136122,7 +3136122,7 @@
   {
     "id": 287704,
     "name": "Red-and-Greench Sweatshirt",
-    "icon": "unknown_8519357",
+    "icon": "inv_chest_armor_sweatsuit_a_01_winterveil",
     "quality": 2,
     "itemClass": 4,
     "itemSubClass": 5,
