@@ -2810,5 +2810,16 @@
         "persona": "lore_nerd",
         "judge_score": 36.0,
         "timestamp": 1797980621093
+    },
+    "data/social/dungeon_overview_588_2026-12.png": {
+        "title": "Altar of Fangs Dungeon Overview",
+        "post_type": "dungeon_overview",
+        "link": "https://mythistone.com/dungeons/altar-of-fangs",
+        "social": "Altar of Fangs drops into F tier as groups hit 86% timed, 3 points shy of the average. The Blood Death Knight leads, the timer screams, and the crowd feels the rush. #WoW #MythicPlus https://mythistone.com/dungeons/altar-of-fangs",
+        "blog": "This overview of Altar of Fangs draws on 3.2 M tracked Mythic+ runs.\n\nThe most common group through it is Blood Death Knight, Holy Paladin, Arcane Mage, Arms Warrior, Elemental Shaman. Most players follow the keystone.guru/clyz5FY route.",
+        "post": "Altar of Fangs drops into F tier as groups hit 86% timed, 3 points shy of the average. The Blood Death Knight leads, the timer screams, and the crowd feels the rush. #WoW #MythicPlus https://mythistone.com/dungeons/altar-of-fangs",
+        "persona": "hype_caster",
+        "judge_score": null,
+        "timestamp": 1798066204517
     }
 }
