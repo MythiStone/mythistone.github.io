@@ -2821,5 +2821,16 @@
         "persona": "hype_caster",
         "judge_score": null,
         "timestamp": 1798066204517
+    },
+    "data/social/weekly_mover_dungeon_249_2026-12-24.png": {
+        "title": "Weekly Mover: Kings' Rest",
+        "post_type": "weekly_mover",
+        "link": "https://mythistone.com/dungeons/kings-rest",
+        "social": "Notes for tonight: Kings' Rest climbed from +24 to +25, now C tier. Everyone knows the route, just pull. #WoW #MythicPlus https://mythistone.com/dungeons/kings-rest",
+        "blog": "Nothing moved more over the last seven days than Kings' Rest: highest timed key from +24 to +25 and tier from D to C.\n\nMost of the ladder barely shifts week to week this deep into a season, so a jump like this stands out.",
+        "post": "Notes for tonight: Kings' Rest climbed from +24 to +25, now C tier. Everyone knows the route, just pull. #WoW #MythicPlus https://mythistone.com/dungeons/kings-rest",
+        "persona": "deadpan_raid_leader",
+        "judge_score": null,
+        "timestamp": 1798152621304
     }
 }
