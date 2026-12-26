@@ -2843,5 +2843,16 @@
         "persona": "lore_nerd",
         "judge_score": null,
         "timestamp": 1798238778031
+    },
+    "data/social/dungeon_overview_586_2026-12.png": {
+        "title": "Den of Nalorakk Dungeon Overview",
+        "post_type": "dungeon_overview",
+        "link": "https://mythistone.com/dungeons/den-of-nalorakk",
+        "social": "#WoW #MythicPlus https://mythistone.com/dungeons/den-of-nalorakk",
+        "blog": "This overview of Den of Nalorakk draws on 2.8 M tracked Mythic+ runs.\n\nGroups most often bring Blood Death Knight, Holy Paladin, Arcane Mage, Arms Warrior, Elemental Shaman. Most players follow the keystone.guru/ewGot48 route.",
+        "post": "#WoW #MythicPlus https://mythistone.com/dungeons/den-of-nalorakk",
+        "persona": "pug_veteran",
+        "judge_score": null,
+        "timestamp": 1798322127955
     }
 }
