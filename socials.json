@@ -2854,5 +2854,16 @@
         "persona": "pug_veteran",
         "judge_score": null,
         "timestamp": 1798322127955
+    },
+    "data/social/spec_overview_1468_2026-12.png": {
+        "title": "Preservation Evoker Mythic+ Overview",
+        "post_type": "spec_overview",
+        "link": "https://mythistone.com/classes/Healer/Preservation_Evoker",
+        "social": "A lone Preservation Evoker slipped into Den of Nalorakk with a key, timing 31:51.022 while the crowd barely notices, a whisper among 410.1 K runs. #WoW #MythicPlus https://mythistone.com/classes/Healer/Preservation_Evoker",
+        "blog": "410.1 K Preservation Evoker keys are in the books this season. The Flameshaper hero tree leads at 99% of builds, with Chronowarden (1%) trailing.\n\nGroups time keys with the spec 89% of the time and three-chest 10% of them. The stat priority skews toward Haste > Crit > Mastery > Versatility. The best key so far: +24 Den of Nalorakk in 31:51.022.",
+        "post": "A lone Preservation Evoker slipped into Den of Nalorakk with a key, timing 31:51.022 while the crowd barely notices, a whisper among 410.1 K runs. #WoW #MythicPlus https://mythistone.com/classes/Healer/Preservation_Evoker",
+        "persona": "lore_nerd",
+        "judge_score": null,
+        "timestamp": 1798409438777
     }
 }
