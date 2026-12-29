@@ -2865,5 +2865,16 @@
         "persona": "lore_nerd",
         "judge_score": null,
         "timestamp": 1798409438777
+    },
+    "data/social/dungeon_overview_399_2026-12.png": {
+        "title": "Ruby Life Pools Dungeon Overview",
+        "post_type": "dungeon_overview",
+        "link": "https://mythistone.com/dungeons/ruby-life-pools",
+        "social": "Ruby Life Pools sits C tier, still pulling 2.9 M runs while the +25 crowd pretends it's fresh #WoW #MythicPlus https://mythistone.com/dungeons/ruby-life-pools",
+        "blog": "Ruby Life Pools has 2.9 M Mythic+ runs tracked this season.\n\nThe most common group through it is Blood Death Knight, Holy Paladin, Arcane Mage, Arms Warrior, Elemental Shaman. Most players follow the keystone.guru/CwKvlyP route.",
+        "post": "Ruby Life Pools sits C tier, still pulling 2.9 M runs while the +25 crowd pretends it's fresh #WoW #MythicPlus https://mythistone.com/dungeons/ruby-life-pools",
+        "persona": "snarky_analyst",
+        "judge_score": null,
+        "timestamp": 1798508981605
     }
 }
