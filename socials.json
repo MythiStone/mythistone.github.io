@@ -2887,5 +2887,16 @@
         "persona": "lore_nerd",
         "judge_score": 34.0,
         "timestamp": 1798586981630
+    },
+    "data/social/weekly_mover_spec_257_2026-12-30.png": {
+        "title": "Weekly Mover: Holy Priest",
+        "post_type": "weekly_mover",
+        "link": "https://mythistone.com/classes/Healer/Holy_Priest",
+        "social": "Holy Priest slid from C tier to D tier this week. Evidence admitted, ruling handed down, appeal denied. Disc Priest declined to comment, which honestly says everything. #WoW #MythicPlus https://mythistone.com/classes/Healer/Holy_Priest",
+        "blog": "Nothing moved more over the last seven days than Holy Priest: tier from C to D.\n\nMost of the ladder barely shifts week to week this deep into a season, so a jump like this stands out.",
+        "post": "Holy Priest slid from C tier to D tier this week. Evidence admitted, ruling handed down, appeal denied. Disc Priest declined to comment, which honestly says everything. #WoW #MythicPlus https://mythistone.com/classes/Healer/Holy_Priest",
+        "persona": "snarky_analyst",
+        "judge_score": 35.0,
+        "timestamp": 1798673458601
     }
 }
