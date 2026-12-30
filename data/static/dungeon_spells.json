@@ -29,20 +29,22 @@
     "aoe": false,
     "schools": []
   },
-  "44427": {
-    "name": "Enrage",
-    "icon": "spell_shadow_unholyfrenzy",
-    "description": "Become furious.",
+  "32409": {
+    "name": "Shadow Word: Death",
+    "icon": "spell_shadow_demonicfortitude",
+    "description": "A word of dark binding that inflicts 0 Shadow damage to your target. If your target is not killed by Shadow Word: Death, you take backlash damage equal to 5% of your maximum health. Damage increased by 150% to targets below 20% health.",
     "damage": null,
     "periodic_damage": null,
     "tick_damage": null,
     "aoe": false,
-    "schools": []
+    "schools": [
+      "Shadow"
+    ]
   },
-  "87023": {
-    "name": "Cauterize",
-    "icon": "spell_fire_rune",
-    "description": "Fatal damage instead brings you to 35% health and then burns you for 28% of your maximum health over 6 sec. While burning, movement slowing effects are suppressed and your movement speed is increased by 150%. This effect cannot occur more than once every 6 min.",
+  "44427": {
+    "name": "Enrage",
+    "icon": "spell_shadow_unholyfrenzy",
+    "description": "Become furious.",
     "damage": null,
     "periodic_damage": null,
     "tick_damage": null,
@@ -1112,6 +1114,16 @@
       "Fire"
     ]
   },
+  "372565": {
+    "name": "Frost Infusion",
+    "icon": "spell_frost_manarecharge",
+    "description": "Infuses whelps with primal frost energy.",
+    "damage": null,
+    "periodic_damage": null,
+    "tick_damage": null,
+    "aoe": false,
+    "schools": []
+  },
   "372730": {
     "name": "Crushing Smash",
     "icon": "spell_shaman_earthquake",
@@ -1947,6 +1959,16 @@
       "Nature"
     ]
   },
+  "395029": {
+    "name": "Storm Infusion",
+    "icon": "spell_shaman_crashlightning",
+    "description": "Channeling storm energy.",
+    "damage": null,
+    "periodic_damage": null,
+    "tick_damage": null,
+    "aoe": false,
+    "schools": []
+  },
   "395292": {
     "name": "Fire Maw",
     "icon": "ability_warrior_dragonroar",
@@ -1983,6 +2005,16 @@
     "schools": [
       "Frost"
     ]
+  },
+  "413984": {
+    "name": "Shifting Sands",
+    "icon": "ability_evoker_masterytimewalker",
+    "description": "Casting an empower spell grants Shifting Sands to 1 ally, preferring damage dealers, increasing their Versatility by 0.0% for 10 sec. The durations of Shifting Sands, Breath of Eons, and your other helpful auras are increased by 0.0%.",
+    "damage": null,
+    "periodic_damage": null,
+    "tick_damage": null,
+    "aoe": false,
+    "schools": []
   },
   "453286": {
     "name": "Set Fire to the Pain",
@@ -2598,6 +2630,18 @@
       "Frost",
       "Shadow",
       "Arcane"
+    ]
+  },
+  "1216955": {
+    "name": "Eye Beam",
+    "icon": "ability_demonhunter_eyebeam",
+    "description": "Inflicts 10,857 Chaos damage to enemies in front of the caster.",
+    "damage": 10857,
+    "periodic_damage": null,
+    "tick_damage": null,
+    "aoe": true,
+    "schools": [
+      "Shadow"
     ]
   },
   "1216970": {
@@ -4820,18 +4864,6 @@
       "Nature"
     ]
   },
-  "1246751": {
-    "name": "Concentrated Lightbeam",
-    "icon": "ability_priest_flashoflight",
-    "description": "Ziekket releases a powerful beam of Light energy, inflicting 48,491 Holy damage every 0.5 sec to players within the effect. Any Dormant Lightspawn Lashers hit by the beam are instantly liquified into puddles of Lightsap.",
-    "damage": null,
-    "periodic_damage": null,
-    "tick_damage": 48491,
-    "aoe": false,
-    "schools": [
-      "Holy"
-    ]
-  },
   "1246753": {
     "name": "Lightsap",
     "icon": "inv_misc_food_legion_goochocovanilla_pool",
@@ -5570,6 +5602,18 @@
     "tick_damage": null,
     "aoe": false,
     "schools": []
+  },
+  "1258420": {
+    "name": "Doom Bolt",
+    "icon": "spell_shadow_shadowbolt",
+    "description": null,
+    "damage": 87284,
+    "periodic_damage": null,
+    "tick_damage": null,
+    "aoe": false,
+    "schools": [
+      "Shadow"
+    ]
   },
   "1258431": {
     "name": "Shadow Bolt",
@@ -7603,6 +7647,26 @@
     "schools": [
       "Nature"
     ]
+  },
+  "1298547": {
+    "name": "Wrath of Nalorakk",
+    "icon": "ability_vehicle_electrocharge",
+    "description": "Nalorakk is displeased with the player's act of cowardice, instantly killing them with his wrath.",
+    "damage": null,
+    "periodic_damage": null,
+    "tick_damage": null,
+    "aoe": false,
+    "schools": []
+  },
+  "1298548": {
+    "name": "Wrath of Nalorakk",
+    "icon": "inv_10_fishing_fishdragon_black",
+    "description": "Nalorakk is displeased with the player's act of cowardice, summoning a creature from the deep to instantly devour the player.",
+    "damage": null,
+    "periodic_damage": null,
+    "tick_damage": null,
+    "aoe": false,
+    "schools": []
   },
   "1298683": {
     "name": "Hydrastrike",
@@ -10069,6 +10133,18 @@
       "Nature"
     ]
   },
+  "1311730": {
+    "name": "Disrupting Blast",
+    "icon": "spell_shaman_crashlightning",
+    "description": "Inflicts 48,491 Nature damage to all enemies and reduces their Haste by 20% for 20 sec. This effect stacks.",
+    "damage": 48491,
+    "periodic_damage": null,
+    "tick_damage": null,
+    "aoe": true,
+    "schools": [
+      "Nature"
+    ]
+  },
   "1311747": {
     "name": "Orb of Disruption",
     "icon": "ability_monk_forcesphere",
@@ -10172,6 +10248,18 @@
     "tick_damage": null,
     "aoe": false,
     "schools": []
+  },
+  "1311981": {
+    "name": "Latent Hex",
+    "icon": "inv_shoulder_armor_hextroll_d_01",
+    "description": null,
+    "damage": null,
+    "periodic_damage": 157596,
+    "tick_damage": null,
+    "aoe": false,
+    "schools": [
+      "Shadow"
+    ]
   },
   "1311987": {
     "name": "Serpentine Gust",
