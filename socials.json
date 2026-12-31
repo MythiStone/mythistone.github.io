@@ -2898,5 +2898,16 @@
         "persona": "snarky_analyst",
         "judge_score": 35.0,
         "timestamp": 1798673458601
+    },
+    "data/social/highest_run_mplus_586_25_1721803_1798726527000.png": {
+        "title": "Highest Run: +25 Den of Nalorakk",
+        "post_type": "highest_run",
+        "link": "https://mythistone.com/pages/dashboard",
+        "social": "A +25 just cleared, the highest key MythiStone has tracked this season. Meanwhile my group finder listing is old enough to enroll in flight school. Every pug veteran knows the real endgame boss is the queue. #WoW #MythicPlus https://mythistone.com/pages/dashboard",
+        "blog": "The highest Mythic+ key MythiStone has tracked this season is a +25 Den of Nalorakk, timed in 28:41.803 on the EU region.\n\nThe five who pulled it off: Guardian Druid, Holy Paladin, Arms Warrior, Subtlety Rogue, Elemental Shaman. It went down 9 hours ago, and records like it only stand until the next group pushes higher.",
+        "post": "A +25 just cleared, the highest key MythiStone has tracked this season. Meanwhile my group finder listing is old enough to enroll in flight school. Every pug veteran knows the real endgame boss is the queue. #WoW #MythicPlus https://mythistone.com/pages/dashboard",
+        "persona": "pug_veteran",
+        "judge_score": 36.0,
+        "timestamp": 1798759970626
     }
 }
