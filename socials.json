@@ -2909,5 +2909,16 @@
         "persona": "pug_veteran",
         "judge_score": 36.0,
         "timestamp": 1798759970626
+    },
+    "data/social/dungeon_overview_588_2027-01.png": {
+        "title": "Altar of Fangs Dungeon Overview",
+        "post_type": "dungeon_overview",
+        "link": "https://mythistone.com/dungeons/altar-of-fangs",
+        "social": "Exhibit A: Altar of Fangs times 86% of its keys, a whole 3 points below the dungeon average. The tier list reviewed the evidence and handed down a life sentence. #WoW #MythicPlus https://mythistone.com/dungeons/altar-of-fangs",
+        "blog": "Altar of Fangs has 3.3 M Mythic+ runs tracked this season.\n\nGroups most often bring Blood Death Knight, Holy Paladin, Arcane Mage, Arms Warrior, Elemental Shaman. The most-used route right now is keystone.guru/clyz5FY.",
+        "post": "Exhibit A: Altar of Fangs times 86% of its keys, a whole 3 points below the dungeon average. The tier list reviewed the evidence and handed down a life sentence. #WoW #MythicPlus https://mythistone.com/dungeons/altar-of-fangs",
+        "persona": "snarky_analyst",
+        "judge_score": 34.0,
+        "timestamp": 1798846364760
     }
 }
